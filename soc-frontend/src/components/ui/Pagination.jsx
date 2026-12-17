@@ -3,10 +3,25 @@
 // ==============================================================
 import React from 'react'
 
+function getPageItems(page, totalPages) {
+  if (totalPages <= 6) {
+    return Array.from({ length: totalPages }, (_, i) => i + 1)
+  }
+  if (page <= 3) {
+    return [1, 2, 3, 4, '...', totalPages]
+  }
+  if (page >= totalPages - 2) {
+    return [1, '...', totalPages - 3, totalPages - 2, totalPages - 1, totalPages]
+  }
+  return [1, '...', page - 1, page, page + 1, '...', totalPages]
+}
+
 export default function Pagination({ page, total, pageSize = 50, onChange }) {
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
-  const from = total === 0 ? 0 : (page - 1) * pageSize + 1
-  const to   = Math.min(page * pageSize, total)
+  const safePage = Math.min(Math.max(1, page), totalPages)
+  const from = total === 0 ? 0 : (safePage - 1) * pageSize + 1
+  const to   = Math.min(safePage * pageSize, total)
+  const items = getPageItems(safePage, totalPages)
 
   return (
     <div className="pagination">
@@ -16,33 +31,27 @@ export default function Pagination({ page, total, pageSize = 50, onChange }) {
       <div className="pagination-btns">
         <button
           className="pg-btn"
-          disabled={page <= 1}
-          onClick={() => onChange(page - 1)}
+          disabled={safePage <= 1}
+          onClick={() => onChange(safePage - 1)}
           aria-label="Trang trước"
         >‹</button>
-        {Array.from({ length: Math.min(5, totalPages) }, (_, i) => {
-          let p
-          if (totalPages <= 5) {
-            p = i + 1
-          } else if (page <= 3) {
-            p = i + 1
-          } else if (page >= totalPages - 2) {
-            p = totalPages - 4 + i
-          } else {
-            p = page - 2 + i
-          }
-          return (
+        {items.map((item, idx) =>
+          item === '...' ? (
+            <span key={`dots-${idx}`} style={{ padding: '0 6px', color: 'var(--muted)', fontSize: 12 }}>
+              ...
+            </span>
+          ) : (
             <button
-              key={p}
-              className={`pg-btn${p === page ? ' on' : ''}`}
-              onClick={() => onChange(p)}
-            >{p}</button>
+              key={item}
+              className={`pg-btn${item === safePage ? ' on' : ''}`}
+              onClick={() => onChange(item)}
+            >{item}</button>
           )
-        })}
+        )}
         <button
           className="pg-btn"
-          disabled={page >= totalPages}
-          onClick={() => onChange(page + 1)}
+          disabled={safePage >= totalPages}
+          onClick={() => onChange(safePage + 1)}
           aria-label="Trang sau"
         >›</button>
       </div>

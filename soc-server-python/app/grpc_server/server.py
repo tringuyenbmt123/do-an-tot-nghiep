@@ -11,6 +11,9 @@ import ssl
 import os
 from typing import Optional, Callable
 
+from dotenv import load_dotenv
+load_dotenv()
+
 import grpc
 import grpc.aio
 

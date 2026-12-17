@@ -29,6 +29,7 @@ import Reports from './pages/Reports'
 import SOCOverview from './pages/SOCOverview'
 import SOCAgents from './pages/SOCAgents'
 import SOCDeploy from './pages/SOCDeploy'
+import DDoSMonitor from './pages/DDoSMonitor'
 
 // Route Guard
 function PrivateRoute({ children }) {
@@ -75,6 +76,7 @@ export default function App() {
                 <Route path="/soc/overview"  element={<PrivateRoute><SOCOverview /></PrivateRoute>} />
                 <Route path="/soc/endpoints" element={<PrivateRoute><SOCAgents /></PrivateRoute>} />
                 <Route path="/soc/deploy"    element={<PrivateRoute><SOCDeploy /></PrivateRoute>} />
+                <Route path="/ddos"          element={<PrivateRoute><DDoSMonitor /></PrivateRoute>} />
 
                 {/* Fallback */}
                 <Route path="*" element={<Navigate to="/" replace />} />

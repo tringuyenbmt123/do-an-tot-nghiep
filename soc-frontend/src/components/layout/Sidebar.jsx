@@ -6,7 +6,7 @@ import { NavLink, useNavigate } from 'react-router-dom'
 import {
   LayoutDashboard, Bell, FolderOpen, Activity, Shield, AlertTriangle,
   BookOpen, Flame, FileText, Settings, LogOut, ChevronDown, ChevronRight,
-  Bug, Grid, TerminalSquare, BarChart2, Flag, Cpu, Download
+  Bug, Grid, TerminalSquare, BarChart2, Flag, Cpu, Download, Zap
 } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 
@@ -17,6 +17,7 @@ const NAV = [
       { to: '/',         icon: LayoutDashboard, label: 'Tổng quan' },
       { to: '/alerts',   icon: Bell,            label: 'Cảnh báo',   badge: true },
       { to: '/cases',    icon: FolderOpen,      label: 'Sự cố' },
+      { to: '/ddos',     icon: Zap,             label: 'Giám sát DDoS' },
       { to: '/siem',     icon: FileText,        label: 'Nhật ký (SIEM)' },
     ]
   },

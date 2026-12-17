@@ -2,6 +2,7 @@
 // src/pages/Alerts.jsx
 // ==============================================================
 import React, { useState, useEffect, useCallback } from 'react'
+import ReactMarkdown from 'react-markdown'
 import { Bell, Search, RefreshCw, ChevronDown, Eye, CheckCircle, XCircle, ArrowUp, Zap } from 'lucide-react'
 import Layout from '../components/layout/Layout'
 import SeverityBadge from '../components/ui/SeverityBadge'
@@ -371,8 +372,10 @@ export default function Alerts() {
             </div>
             {detail.description && (
               <div>
-                <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 6 }}>MÔ TẢ</div>
-                <p style={{ fontSize: 14, color: 'var(--text)', lineHeight: 1.6 }}>{detail.description}</p>
+                <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 6, fontWeight: 600, letterSpacing: '0.04em' }}>MÔ TẢ</div>
+                <div className="alert-md">
+                  <ReactMarkdown>{detail.description}</ReactMarkdown>
+                </div>
               </div>
             )}
             {detail.raw_payload && (

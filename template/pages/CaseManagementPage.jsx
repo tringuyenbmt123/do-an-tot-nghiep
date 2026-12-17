@@ -177,7 +177,7 @@ function CaseDetailDrawer({ caseItem, onClose, onUpdated }) {
           {[
             { id: 'timeline', label: '📋 Timeline' },
             { id: 'payload', label: '{ } Raw Payload' },
-            { id: 'actions', label: '⚡ Actions' },
+            { id: 'actions', label: 'Actions' },
           ].map((t) => (
             <button
               key={t.id}

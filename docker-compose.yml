@@ -1,29 +1,12 @@
 services:
   # ==============================================================================
-  # 1. Cơ sở dữ liệu MySQL 8.0 (Tự động khởi tạo và nạp dữ liệu từ dump)
+  # NOTE: MySQL chạy trên Windows host (MySQL80 service, port 3306)
+  # Không dùng Docker MySQL để tránh xung đột port
+  # DB_HOST=host.docker.internal → trỏ về MySQL Windows từ trong container
   # ==============================================================================
-  mysql:
-    image: mysql:8.0
-    container_name: soc-mysql
-    restart: always
-    environment:
-      MYSQL_ROOT_PASSWORD: "1"
-      MYSQL_DATABASE: "soc_edr_db"
-    volumes:
-      - mysql_data:/var/lib/mysql
-    ports:
-      - "3306:3306"
-    healthcheck:
-      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p1"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 15s
-    networks:
-      - soc-network
 
   # ==============================================================================
-  # 2. Redis Server (Cache trạng thái Agent và Message Queue)
+  # 1. Redis Server (Cache trạng thái Agent và Message Queue)
   # ==============================================================================
   redis:
     image: redis:7-alpine
@@ -52,16 +35,14 @@ services:
     container_name: soc-server
     restart: always
     depends_on:
-      mysql:
-        condition: service_healthy
       redis:
         condition: service_healthy
     environment:
-      # Tương thích với .env của FastAPI
-      DB_HOST: "mysql"
+      # MySQL Windows host (MySQL80 service chạy trên Windows, port 3306)
+      DB_HOST: "host.docker.internal"
       DB_PORT: "3306"
       DB_USER: "root"
-      DB_PASSWORD: "1"
+      DB_PASSWORD: "Holegioi@021004"
       DB_NAME: "soc_edr_db"
       REDIS_HOST: "redis"
       REDIS_PORT: "6379"
@@ -74,6 +55,8 @@ services:
     ports:
       - "8080:8080"     # REST API & WebSocket
       - "50051:50051"   # gRPC cho Agents kết nối vào
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # Trỏ về MySQL Windows host
     networks:
       - soc-network
 
@@ -86,8 +69,6 @@ services:
       dockerfile: Dockerfile
     container_name: soc-frontend
     restart: always
-    depends_on:
-      - soc-server
     ports:
       - "80:80"         # Truy cập Web Dashboard trực tiếp qua http://<IP_SERVER>
     networks:
@@ -123,8 +104,6 @@ services:
       - soc-network
 
 volumes:
-  mysql_data:
-    driver: local
   redis_data:
     driver: local
   n8n_data:

@@ -34,7 +34,7 @@ class CommandExecutor:
     def execute_proto_command(self, cmd) -> None:
         """Xử lý lệnh CommandResponse nhận từ gRPC stream."""
         logger.info(
-            "[EXECUTOR] ⚡ Nhận lệnh từ Server: Type=%s, Target='%s', CommandID=%s",
+            "[EXECUTOR] Nhận lệnh từ Server: Type=%s, Target='%s', CommandID=%s",
             cmd.command_type,
             cmd.target,
             cmd.command_id,

@@ -46,6 +46,7 @@ from app.routers.siem import router as siem_router
 from app.routers.mitre import router as mitre_router
 from app.routers.playbooks import router as playbooks_router
 from app.routers.reports import router as reports_router
+from app.routers.ddos import router as ddos_router
 
 # Setup Logging
 logging.basicConfig(
@@ -287,6 +288,7 @@ app.include_router(siem_router)
 app.include_router(mitre_router)
 app.include_router(playbooks_router)
 app.include_router(reports_router)
+app.include_router(ddos_router)
 
 
 if __name__ == "__main__":

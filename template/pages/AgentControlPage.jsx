@@ -64,7 +64,7 @@ function KillProcessModal({ agent, isOpen, onClose }) {
   };
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} title={`⚡ Kill Process — ${agent?.hostname}`} size="sm"
+    <Modal isOpen={isOpen} onClose={onClose} title={`Kill Process — ${agent?.hostname}`} size="sm"
       footer={<>
         <button onClick={onClose} className="btn-ghost">Cancel</button>
         <button onClick={handleSubmit} disabled={busy || !pid} className="btn-danger flex items-center gap-2">

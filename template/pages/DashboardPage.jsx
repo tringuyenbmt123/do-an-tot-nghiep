@@ -504,7 +504,7 @@ export default function DashboardPage() {
                       <p className="empty-state-desc">
                         {loading
                           ? 'Hệ thống đang kết nối và tải dữ liệu...'
-                          : '⚡ Đang chờ các sự kiện bảo mật mới từ hệ thống...'}
+                          : 'Đang chờ các sự kiện bảo mật mới từ hệ thống...'}
                       </p>
                     </div>
                   </td>

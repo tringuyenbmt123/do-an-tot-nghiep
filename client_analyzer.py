@@ -11,6 +11,12 @@ import os
 import psutil
 from utils import get_default_interface, logger  # Copy utils.py từ server
 
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+)
+logger.setLevel(logging.INFO)
+
 class ClientTrafficAnalyzer:
     EMA_ALPHA = 0.5
     FLOW_HISTORY_LEN = 5
@@ -71,7 +77,9 @@ class ClientTrafficAnalyzer:
             elif ICMP in packet: proto = 'ICMP'
             src_port = (packet[TCP].sport if TCP in packet else packet[UDP].sport if UDP in packet else 0)
             dst_port = (packet[TCP].dport if TCP in packet else packet[UDP].dport if UDP in packet else 0)
-            flow_id = f"{src_ip}:{src_port}-{dst_ip}:{dst_port}-{proto}"
+            # Group by src_ip-dst_ip-proto (không dùng port) để gom toàn bộ flood từ 1 IP vào 1 flow
+            # Giúp phát hiện SYN flood kể cả khi source port thay đổi liên tục
+            flow_id = f"{src_ip}-{dst_ip}-{proto}"
             pkt_len = int(len(packet))
             ip_hl = (packet[IP].ihl * 4) if IP in packet else 20
             tcp_hl = (packet[TCP].dataofs * 4) if TCP in packet else 0
@@ -94,9 +102,9 @@ class ClientTrafficAnalyzer:
             }
             self.flows[flow_id].append(pkt_data)
             self.src_ip_packet_count[src_ip] += 1
-            if len(self.flows[flow_id]) >= 60 or (time.time() - self.start_time >= self.window_size):
+            # Flush ngay nếu flow quá lớn (tránh OOM với flood)
+            if len(self.flows[flow_id]) >= 100:
                 self._process_and_send_flow(flow_id)
-                self.start_time = time.time()
         except Exception as e:
             logger.error(f"Error in packet_callback: {e}", exc_info=True)
 
@@ -148,7 +156,7 @@ class ClientTrafficAnalyzer:
             'flow id': flow_id,
             'source ip': src_ip,
             'destination ip': dst_ip,
-            'Protocol Type': proto,
+            'Protocol Type': 6 if proto == 'TCP' else 17 if proto == 'UDP' else 1 if proto == 'ICMP' else 0,
             'Header_Length': np.mean(header_lengths),
             'Time_To_Live': np.mean(ttl_values),
             'Rate': flow_stats["ema_pps"],
@@ -205,7 +213,35 @@ class ClientTrafficAnalyzer:
         except Exception as e:
             logger.error(f"Error sending to server: {e}")
 
+    def _flush_all_flows(self):
+        """Flush tất cả flows đang pending — gọi từ periodic flush thread."""
+        flow_ids = list(self.flows.keys())
+        sent = 0
+        for flow_id in flow_ids:
+            if self.flows.get(flow_id):
+                features_by_flow = self.extract_features_by_flow(flow_id)
+                if features_by_flow:
+                    self._send_to_server(features_by_flow)
+                    sent += 1
+                if flow_id in self.flows:
+                    del self.flows[flow_id]
+        if sent:
+            logger.info(f"[Periodic flush] Sent {sent} flow(s)")
+
+    def _periodic_flush_thread(self):
+        """Background thread: flush all accumulated flows every window_size seconds."""
+        logger.info(f"[Periodic flush thread] Started, interval={self.window_size}s")
+        while self.running:
+            time.sleep(self.window_size)
+            try:
+                self._flush_all_flows()
+            except Exception as e:
+                logger.error(f"[Periodic flush] Error: {e}", exc_info=True)
+
     def start_capture(self):
+        # Khởi động periodic flush thread
+        flush_t = Thread(target=self._periodic_flush_thread, daemon=True)
+        flush_t.start()
         bpf_filter = f"dst host {self.local_ip}"
         logger.info(f"Starting capture on {self.interface} filter: {bpf_filter}")
         sniff(iface=self.interface, prn=self.packet_callback, filter=bpf_filter, store=0, stop_filter=lambda _: not self.running)

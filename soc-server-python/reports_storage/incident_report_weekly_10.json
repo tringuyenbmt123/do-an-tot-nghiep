@@ -1,0 +1,184 @@
+{
+  "report_type": "Incident Report",
+  "period": "weekly",
+  "generated_at": "2026-12-17T10:28:58.331890+00:00",
+  "generated_by": "admin",
+  "total": 25,
+  "incidents": [
+    {
+      "id": "f5e490f5-302d-45b7-897e-a3b14d7a2d80",
+      "title": "[DDOS_DETECTED] ddos-tcp_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:55:15.546000"
+    },
+    {
+      "id": "edd2a03e-72e7-49ea-805e-ab944804d967",
+      "title": "[DDOS_DETECTED] ddos-syn_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:55:15.479000"
+    },
+    {
+      "id": "e32992e0-f4a6-4e6b-af57-9da717f91e49",
+      "title": "[DDOS_DETECTED] ddos-tcp_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:55:15.352000"
+    },
+    {
+      "id": "e8103af1-cd38-4ed3-81e5-6df261ceab0b",
+      "title": "[DDOS_DETECTED] ddos-syn_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:53:51.093000"
+    },
+    {
+      "id": "7778c250-7093-4110-a1fa-75b39c6a0b72",
+      "title": "Investigation: [DDOS_DETECTED] ddos-tcp_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:51:54.206000"
+    },
+    {
+      "id": "addc35c8-f6cf-4e0d-85d5-0309fe318632",
+      "title": "[DDOS_DETECTED] ddos-tcp_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:51:28.924000"
+    },
+    {
+      "id": "3a56b306-2843-4552-9113-49684bb33dd9",
+      "title": "[DDOS_DETECTED] ddos-tcp_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:45:06.113000"
+    },
+    {
+      "id": "31250d9e-29bd-4d79-8f4f-3038a205ce33",
+      "title": "[DDOS_DETECTED] ddos-syn_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:34:51.989000"
+    },
+    {
+      "id": "655ce02e-9880-4dcc-829f-1907679a088b",
+      "title": "[DDOS_DETECTED] ddos-tcp_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:33:54.357000"
+    },
+    {
+      "id": "ac27db54-56bc-4b7a-bb0c-a1275937e9fc",
+      "title": "[DDOS_DETECTED] ddos-syn_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:33:21.920000"
+    },
+    {
+      "id": "2e1e5768-73a4-42b7-91ed-86d4046951b6",
+      "title": "[DDOS_DETECTED] ddos-syn_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:15:01.707000"
+    },
+    {
+      "id": "db627a64-624a-4596-a57f-64a2ad0498a6",
+      "title": "[DDOS_DETECTED] ddos-tcp_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:11:04.721000"
+    },
+    {
+      "id": "6974f4f8-131f-4dca-957b-59faa21204ba",
+      "title": "[DDOS_DETECTED] ddos-tcp_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:06:50.825000"
+    },
+    {
+      "id": "f91de5eb-995d-49cc-a817-872a2c2c481a",
+      "title": "[DDOS_DETECTED] ddos-syn_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:06:11.059000"
+    },
+    {
+      "id": "6564b3eb-72dc-464c-8fa7-6dcd60e0fd57",
+      "title": "[DDOS_DETECTED] ddos-tcp_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:05:01.813000"
+    },
+    {
+      "id": "92aca990-05e6-45f9-8502-07935f75fe0e",
+      "title": "[DDOS_DETECTED] ddos-udp_fragmentation",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T07:01:04.281000"
+    },
+    {
+      "id": "42026d50-4790-4828-9ffe-7dada964a845",
+      "title": "[DDOS_DETECTED] ddos-syn_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T06:58:47.876000"
+    },
+    {
+      "id": "9ca7ad3c-71c1-4ef3-a223-ee635ecdb26b",
+      "title": "[DDOS_DETECTED] ddos-udp_fragmentation",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T06:54:59.677000"
+    },
+    {
+      "id": "4e0583fd-c1f8-4662-8836-8586da50c52d",
+      "title": "[DDOS_DETECTED] ddos-udp_fragmentation",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T06:49:23.915000"
+    },
+    {
+      "id": "c204d0a6-7c2e-4ee9-8fc7-04fdefcf90dc",
+      "title": "[DDOS_DETECTED] ddos-syn_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T06:47:21.289000"
+    },
+    {
+      "id": "3df3a1a1-c6d8-469b-92a6-705a4b2b528c",
+      "title": "[DDOS_DETECTED] ddos-syn_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T06:46:38.317000"
+    },
+    {
+      "id": "f9331034-abb1-4582-80c2-a89cd95fc711",
+      "title": "[DDOS_DETECTED] ddos-syn_flood",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T06:45:16.545000"
+    },
+    {
+      "id": "8938f859-c6b1-42a1-85a1-eda79f3d19ac",
+      "title": "[DDOS_DETECTED] ddos-udp_fragmentation",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T06:41:40.262000"
+    },
+    {
+      "id": "fc5dabf9-4d17-40a2-8e18-ff912faff4ba",
+      "title": "[DDOS_DETECTED] ddos-udp_fragmentation",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T06:36:29.285000"
+    },
+    {
+      "id": "0789bb9a-53d2-416c-a55f-35a46cd53f6f",
+      "title": "[DDOS_DETECTED] ddos-udp_fragmentation",
+      "severity": "High",
+      "status": "New",
+      "created_at": "2026-11-20T06:27:50.656000"
+    }
+  ]
+}

@@ -129,6 +129,19 @@ class AgentServiceHandler(agent_pb2_grpc.AgentServiceServicer):
                     await self.conn_manager.register(conn)
                     registered = True
 
+                    # Log xác thực chứng chỉ mTLS nếu có
+                    try:
+                        auth_ctx = context.auth_context() or {}
+                        sec_type = [v.decode("utf-8", errors="ignore") for v in auth_ctx.get("transport_security_type", [])]
+                        cn_list = [v.decode("utf-8", errors="ignore") for v in auth_ctx.get("x509_common_name", [])]
+                        if "ssl" in sec_type or cn_list:
+                            logger.info(
+                                f"[mTLS] Kết nối qua chứng chỉ thành công: Agent '{agent_id}' "
+                                f"(CN={cn_list[0] if cn_list else 'N/A'}, transport={','.join(sec_type) or 'ssl'})"
+                            )
+                    except Exception:
+                        pass
+
                     # Bắt đầu sender task
                     sender_task = asyncio.create_task(command_sender())
 

@@ -4,10 +4,14 @@
 # ==============================================================================
 
 import uuid
+import io
+import tarfile
+import os
 from typing import Optional
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.responses import Response, PlainTextResponse
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -250,3 +254,206 @@ async def restart_agent(
             detail=f"Agent '{agent_id}' không tồn tại",
         )
     return {"success": True, "message": f"Lệnh restart đã được gửi tới Agent {agent_id}"}
+
+
+# ==============================================================================
+# Endpoint tải gói cài đặt Agent siêu nhẹ (~35 KB, không cần git clone cả repo)
+# ==============================================================================
+@router.get("/download-package")
+async def download_agent_package():
+    """Đóng gói và tải toàn bộ mã nguồn soc-agent-python + client_analyzer (~35 KB)."""
+    # Tìm thư mục soc-agent-python
+    possible_paths = [
+        # agents.py nằm ở app/routers/agents.py → đi lên 4 cấp để ra project root
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))), "soc-agent-python"),
+        # Từ soc-server-python/ đi lên 1 cấp
+        os.path.join(os.path.dirname(os.getcwd()), "soc-agent-python"),
+        os.path.join(os.getcwd(), "..", "soc-agent-python"),
+        os.path.join(os.getcwd(), "soc-agent-python"),
+        os.path.abspath("soc-agent-python"),
+    ]
+    agent_dir = None
+    for p in possible_paths:
+        if os.path.isdir(p):
+            agent_dir = p
+            break
+
+    if not agent_dir:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thư mục soc-agent-python trên server")
+
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w:gz") as tar:
+        for root, dirs, files in os.walk(agent_dir):
+            if "__pycache__" in root or ".git" in root or "test_logs" in root or "venv" in root:
+                continue
+            for file in files:
+                if file.endswith((".pyc", ".spec", ".log")):
+                    continue
+                full_path = os.path.join(root, file)
+                rel_path = os.path.relpath(full_path, agent_dir)
+                tar.add(full_path, arcname=rel_path)
+
+    buf.seek(0)
+    data = buf.getvalue()
+    return Response(
+        content=data,
+        media_type="application/gzip",
+        headers={
+            "Content-Disposition": "attachment; filename=soc-agent-python.tar.gz",
+            "Content-Length": str(len(data)),
+        },
+    )
+
+
+@router.get("/install.sh")
+async def get_installer_script(
+    server: Optional[str] = Query(None, description="Địa chỉ gRPC Server (vd: 192.168.91.1:50051)"),
+    agent_id: Optional[str] = Query(None, description="Agent ID định danh"),
+    secret: Optional[str] = Query(None, description="Secret token xác thực"),
+):
+    """Cung cấp script bash cài đặt 1-dòng tự động tải gói 35KB và khởi chạy services."""
+    default_server = server or "192.168.91.1:50051"
+    default_agent = agent_id or "ubuntu-agent-01"
+    default_secret = secret or "soc-agent-secret-token-2026"
+
+    # Trích xuất server IP để tải package
+    server_host = default_server.split(":")[0]
+
+    script = f"""#!/bin/bash
+set -e
+
+GREEN='\\033[0;32m'
+CYAN='\\033[0;36m'
+YELLOW='\\033[1;33m'
+RED='\\033[0;31m'
+NC='\\033[0m'
+
+echo -e "${{CYAN}}========================================================================${{NC}}"
+echo -e "${{CYAN}}      SOC/EDR AGENT & DDOS SENSOR LIGHTWEIGHT INSTALLER (~35 KB)${{NC}}"
+echo -e "${{CYAN}}========================================================================${{NC}}"
+
+if [[ $EUID -ne 0 ]]; then
+   echo -e "${{RED}}Lỗi: Script này cần chạy bằng quyền root (sudo bash ...)${{NC}}"
+   exit 1
+fi
+
+SERVER_URL="${{SERVER_URL:-{default_server}}}"
+AGENT_ID="${{AGENT_ID:-{default_agent}}}"
+SECRET_KEY="${{SECRET_KEY:-{default_secret}}}"
+SERVER_HOST=$(echo "$SERVER_URL" | cut -d':' -f1)
+DDOS_SERVER_URL="${{DDOS_SERVER_URL:-http://$SERVER_HOST:5000/api/receive_flow}}"
+PACKAGE_URL="http://$SERVER_HOST:8080/api/v1/agents/download-package"
+
+echo -e "${{YELLOW}}>> Cấu hình:${{NC}}"
+echo "   - gRPC Server:     $SERVER_URL"
+echo "   - DDoS Flow Server: $DDOS_SERVER_URL"
+echo "   - Agent ID:        $AGENT_ID"
+echo "   - Package Source:  $PACKAGE_URL"
+
+echo -e "\\n${{YELLOW}}[1/4] Cài đặt các gói phụ thuộc hệ thống (Python 3, pip, tcpdump)...${{NC}}"
+if command -v apt-get &> /dev/null; then
+    apt-get update -qq
+    apt-get install -y -qq python3 python3-pip python3-venv libpcap-dev tcpdump curl tar
+elif command -v yum &> /dev/null; then
+    yum install -y python3 python3-pip libpcap-devel tcpdump curl tar
+fi
+
+DIR="/opt/soc-agent"
+mkdir -p "$DIR"
+cd "$DIR"
+
+echo -e "\\n${{YELLOW}}[2/4] Tải gói Agent siêu nhẹ (~35 KB) từ SOC Server...${{NC}}"
+curl -sSL "$PACKAGE_URL" | tar -xz -C "$DIR"
+echo "Tải và giải nén thành công!"
+
+echo -e "\\n${{YELLOW}}[3/4] Cài đặt thư viện Python vào môi trường ảo...${{NC}}"
+python3 -m venv venv
+"$DIR/venv/bin/pip" install --upgrade pip -q
+if [ -f "requirements.txt" ]; then
+    "$DIR/venv/bin/pip" install -r requirements.txt -q
+fi
+"$DIR/venv/bin/pip" install scapy requests psutil pandas numpy joblib -q
+
+echo -e "\\n${{YELLOW}}[4/4] Cấu hình và kích hoạt Systemd Services...${{NC}}"
+cat > config.json <<EOF
+{{
+  "server_url": "$SERVER_URL",
+  "agent_id": "$AGENT_ID",
+  "agent_secret_key": "$SECRET_KEY",
+  "heartbeat_interval_seconds": 5,
+  "metric_interval_seconds": 1,
+  "fim_enabled": true,
+  "fim_paths": ["/tmp/soc-test"],
+  "metrics_enabled": true,
+  "log_tailer_enabled": true,
+  "process_monitor_enabled": true,
+  "network_monitor_enabled": true
+}}
+EOF
+
+# 1. Service SOC EDR Agent
+cat > /etc/systemd/system/soc-agent.service <<EOF
+[Unit]
+Description=SOC/EDR Python Agent
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=$DIR
+ExecStart=$DIR/venv/bin/python main.py -config config.json
+Restart=always
+RestartSec=5
+StandardOutput=syslog
+StandardError=syslog
+SyslogIdentifier=soc-agent
+
+[Install]
+WantedBy=multi-user.target
+EOF
+
+# 2. Service DDoS Sensor
+if [ -f "$DIR/client_analyzer.py" ]; then
+cat > /etc/systemd/system/soc-ddos-sensor.service <<EOF
+[Unit]
+Description=SOC DDoS Flow Sensor (client_analyzer)
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=$DIR
+ExecStart=$DIR/venv/bin/python client_analyzer.py --server $DDOS_SERVER_URL --agent-id $AGENT_ID --window 1.0
+Restart=always
+RestartSec=5
+StandardOutput=syslog
+StandardError=syslog
+SyslogIdentifier=soc-ddos-sensor
+
+[Install]
+WantedBy=multi-user.target
+EOF
+fi
+
+systemctl daemon-reload
+systemctl enable soc-agent
+systemctl restart soc-agent
+if [ -f "$DIR/client_analyzer.py" ]; then
+    systemctl enable soc-ddos-sensor
+    systemctl restart soc-ddos-sensor
+fi
+
+echo -e "\\n${{GREEN}}========================================================================${{NC}}"
+echo -e "${{GREEN}}    CÀI ĐẶT THÀNH CÔNG!${{NC}}"
+echo "    1. EDR Agent (gRPC):        Đang chạy [soc-agent.service]"
+if [ -f "$DIR/client_analyzer.py" ]; then
+echo "    2. DDoS Flow Sensor (HTTP): Đang chạy [soc-ddos-sensor.service]"
+fi
+echo ""
+echo "    Kiểm tra trạng thái:"
+echo "      sudo systemctl status soc-agent"
+echo "      sudo systemctl status soc-ddos-sensor"
+echo -e "${{GREEN}}========================================================================${{NC}}"
+"""
+    return PlainTextResponse(content=script, media_type="text/x-shellscript")
+

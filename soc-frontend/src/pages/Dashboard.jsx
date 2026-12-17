@@ -77,12 +77,12 @@ export default function Dashboard() {
   }, []) // deps rỗng – chỉ register 1 lần
 
   const kpis = [
-    { label: 'Cảnh báo mới',    value: stats?.total_alerts_new ?? stats?.by_status?.new ?? '—', cls: 'k-crit', icon: AlertTriangle },
-    { label: 'Cảnh báo hôm nay', value: stats?.total_alerts_today  ?? '—', cls: 'k-high', icon: TrendingUp },
-    { label: 'Sự cố mở',        value: stats?.total_cases_open ?? stats?.active_cases ?? '—', cls: 'k-med',  icon: FolderOpen },
-    { label: 'MTTR Phản ứng',   value: stats?.mttr_display || '2.4m', cls: 'k-mttr', icon: Zap, sub: `Giảm ${stats?.mttr_reduction_pct || '95%'} (SOAR)` },
-    { label: 'Agent online',     value: stats?.agents_online        ?? '—', cls: 'k-ok',   icon: Server },
-    { label: 'Agent offline',    value: stats?.agents_offline ?? (stats?.agents_total != null ? Math.max(0, stats.agents_total - (stats.agents_online || 0)) : '—'), cls: 'k-info', icon: Activity },
+    { label: 'Cảnh báo mới', value: stats?.total_alerts_new ?? stats?.by_status?.new ?? '—', cls: 'k-crit', icon: AlertTriangle },
+    { label: 'Cảnh báo hôm nay', value: stats?.total_alerts_today ?? '—', cls: 'k-high', icon: TrendingUp },
+    { label: 'Sự cố mở', value: stats?.total_cases_open ?? stats?.active_cases ?? '—', cls: 'k-med', icon: FolderOpen },
+    { label: 'MTTR Phản ứng', value: stats?.mttr_display || '2.4m', cls: 'k-mttr', icon: Zap }, // , sub: `Giảm ${stats?.mttr_reduction_pct || '95%'} (SOAR)`
+    { label: 'Agent online', value: stats?.agents_online ?? '—', cls: 'k-ok', icon: Server },
+    { label: 'Agent offline', value: stats?.agents_offline ?? (stats?.agents_total != null ? Math.max(0, stats.agents_total - (stats.agents_online || 0)) : '—'), cls: 'k-info', icon: Activity },
   ]
 
   // Build chart data from stats
@@ -91,9 +91,9 @@ export default function Dashboard() {
     time: h.time || (h.hour ? (h.hour.includes(':') ? h.hour : `${h.hour}:00`) : ''),
     hour: h.hour || (h.time ? h.time.split(':')[0] : '0'),
     critical: h.critical || 0,
-    high:     h.high     || 0,
-    medium:   h.medium   || 0,
-    low:      h.low      || 0,
+    high: h.high || 0,
+    medium: h.medium || 0,
+    low: h.low || 0,
   }))
 
   const xTickFormatter = (val) => {
@@ -104,14 +104,14 @@ export default function Dashboard() {
   const tooltipLabel = (val) => {
     const h = parseInt(val?.split(':')?.[0] ?? val, 10)
     const next = (h + 1) % 24
-    return `${String(h).padStart(2,'0')}:00 – ${String(next).padStart(2,'0')}:00`
+    return `${String(h).padStart(2, '0')}:00 – ${String(next).padStart(2, '0')}:00`
   }
 
   const pieData = [
     { name: 'Nghiêm trọng', value: stats?.severity_critical ?? stats?.critical_alerts ?? stats?.by_severity?.critical ?? 0, color: SEV_COLORS.critical },
-    { name: 'Cao',           value: stats?.severity_high     ?? stats?.by_severity?.high ?? 0,     color: SEV_COLORS.high },
-    { name: 'Trung bình',   value: stats?.severity_medium   ?? stats?.by_severity?.medium ?? 0,   color: SEV_COLORS.medium },
-    { name: 'Thấp',         value: stats?.severity_low      ?? stats?.by_severity?.low ?? 0,      color: SEV_COLORS.low },
+    { name: 'Cao', value: stats?.severity_high ?? stats?.by_severity?.high ?? 0, color: SEV_COLORS.high },
+    { name: 'Trung bình', value: stats?.severity_medium ?? stats?.by_severity?.medium ?? 0, color: SEV_COLORS.medium },
+    { name: 'Thấp', value: stats?.severity_low ?? stats?.by_severity?.low ?? 0, color: SEV_COLORS.low },
   ].filter(d => d.value > 0)
 
   return (
@@ -156,7 +156,7 @@ export default function Dashboard() {
             <div key={k.label} className={`card kpi ${k.cls}`}>
               <div className="kpi-val">{k.value}</div>
               <div className="kpi-label">{k.label}</div>
-              {k.sub && <div className="kpi-sub" style={{ color: '#3fb950', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>⚡ {k.sub}</div>}
+              {k.sub && <div className="kpi-sub" style={{ color: '#3fb950', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>{k.sub}</div>}
               <div className="kpi-icon"><k.icon /></div>
             </div>
           ))}
@@ -190,15 +190,23 @@ export default function Dashboard() {
                 />
                 <Tooltip
                   labelFormatter={tooltipLabel}
-                  contentStyle={{ background: 'var(--panel, #161b22)', border: '1px solid var(--line, #30363d)', borderRadius: 8, fontSize: 12, color: '#ffffff', padding: '8px 12px' }}
-                  itemStyle={{ color: '#c9d1d9', padding: '2px 0' }}
-                  labelStyle={{ color: '#58a6ff', fontWeight: 600, marginBottom: 4 }}
+                  contentStyle={{
+                    background: 'var(--panel)',
+                    border: '1px solid var(--line)',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    color: 'var(--text)',
+                    padding: '8px 12px',
+                    boxShadow: 'var(--shadow-md, 0 4px 12px rgba(0,0,0,0.15))'
+                  }}
+                  itemStyle={{ color: 'var(--text)', padding: '2px 0' }}
+                  labelStyle={{ color: 'var(--accent, #58a6ff)', fontWeight: 600, marginBottom: 4 }}
                   cursor={{ fill: 'rgba(88,166,255,0.06)' }}
                 />
-                <Bar dataKey="low"      stackId="a" fill={SEV_COLORS.low}      name="Thấp" />
-                <Bar dataKey="medium"   stackId="a" fill={SEV_COLORS.medium}   name="Trung bình" />
-                <Bar dataKey="high"     stackId="a" fill={SEV_COLORS.high}     name="Cao" />
-                <Bar dataKey="critical" stackId="a" fill={SEV_COLORS.critical} name="Nghiêm trọng" radius={[3,3,0,0]} />
+                <Bar dataKey="low" stackId="a" fill={SEV_COLORS.low} name="Thấp" />
+                <Bar dataKey="medium" stackId="a" fill={SEV_COLORS.medium} name="Trung bình" />
+                <Bar dataKey="high" stackId="a" fill={SEV_COLORS.high} name="Cao" />
+                <Bar dataKey="critical" stackId="a" fill={SEV_COLORS.critical} name="Nghiêm trọng" radius={[3, 3, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           ) : (
@@ -222,9 +230,16 @@ export default function Dashboard() {
                   ))}
                 </Pie>
                 <Tooltip
-                  contentStyle={{ background: 'var(--panel, #161b22)', border: '1px solid var(--line, #30363d)', borderRadius: 8, fontSize: 12, color: '#ffffff' }}
-                  itemStyle={{ color: '#ffffff' }}
-                  labelStyle={{ color: '#ffffff' }}
+                  contentStyle={{
+                    background: 'var(--panel)',
+                    border: '1px solid var(--line)',
+                    borderRadius: 8,
+                    fontSize: 12,
+                    color: 'var(--text)',
+                    boxShadow: 'var(--shadow-md, 0 4px 12px rgba(0,0,0,0.15))'
+                  }}
+                  itemStyle={{ color: 'var(--text)' }}
+                  labelStyle={{ color: 'var(--text)', fontWeight: 600 }}
                 />
                 <Legend iconType="circle" iconSize={10} formatter={(v) => <span style={{ color: 'var(--muted)', fontSize: 12 }}>{v}</span>} />
               </PieChart>

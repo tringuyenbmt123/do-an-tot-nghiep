@@ -193,8 +193,13 @@ class GRPCStreamer:
                     private_key=client_key,
                     certificate_chain=client_cert,
                 )
+                logger.info(
+                    "[STREAMER] Đang kết nối mTLS tới %s (ca=%s, cert=%s)",
+                    target, self._cfg.ca_cert_path, self._cfg.client_cert_path
+                )
             else:
                 credentials = grpc.ssl_channel_credentials(root_certificates=ca_cert)
+                logger.info("[STREAMER] Đang kết nối TLS tới %s (ca=%s)", target, self._cfg.ca_cert_path)
 
             return grpc.secure_channel(target, credentials)
         else:

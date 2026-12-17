@@ -1,0 +1,15 @@
+{
+  "report_type": "Executive Summary",
+  "period": "monthly",
+  "generated_at": "2026-12-17T10:19:14.104669+00:00",
+  "generated_by": "admin",
+  "summary": {
+    "total_alerts": 779,
+    "new_alerts_period": 257,
+    "ddos_alerts": 145,
+    "phishing_alerts": 112,
+    "total_cases": 126,
+    "open_cases": 123,
+    "security_posture": "HIGH RISK"
+  }
+}

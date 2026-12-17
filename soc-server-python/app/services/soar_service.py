@@ -108,6 +108,7 @@ class SOARService:
                     headers = {
                         "Content-Type": "application/json",
                         "X-SOC-Source": "SOC-Server-Python",
+                        "X-SOAR-Key": "soc-soar-key-2026",
                         "ngrok-skip-browser-warning": "true",
                     }
                     resp = await client.post(url, json=payload, headers=headers)
@@ -143,7 +144,7 @@ class SOARService:
         confidence = float(payload.get("confidence", 0.0))
         human_approved_by = payload.get("human_approved_by", "")
 
-        logger.info(f"[SOAR] 📥 Nhận Callback từ n8n cho Alert '{alert_id}'. Action: {action}")
+        logger.info(f"[SOAR]  Nhận Callback từ n8n cho Alert '{alert_id}'. Action: {action}")
 
         # Lấy thông tin Alert
         stmt_alert = select(Alert).where(Alert.id == alert_id)

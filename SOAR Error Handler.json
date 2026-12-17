@@ -1,0 +1,68 @@
+{
+  "name": "SOAR Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "2b16bc52-fa9b-43b5-9bd2-11b40acabaff",
+      "name": "Error Trigger"
+    },
+    {
+      "parameters": {
+        "chatId": "6094178234",
+        "text": "=🔥 Workflow lỗi: {{ $json.workflow.name }}\nNode: {{ $json.execution.lastNodeExecuted }}\nLỗi: {{ $json.execution.error.message }}\n{{ $json.execution.url }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        288,
+        0
+      ],
+      "id": "8e2b9e23-6859-486c-80fa-9d61a7dcd7e8",
+      "name": "Send a text message",
+      "webhookId": "de12639a-badd-4376-8b10-85e5294f270d",
+      "retryOnFail": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "W3PBoFnUEV4mB92x",
+          "name": "Telegram account"
+        }
+      },
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "cb83c2dd-5952-475e-a993-af90d499397b",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "88b3b600d62a38b9608292b540d8c9071a2a33ce6c9e93fd11131e23c9f0be82"
+  },
+  "nodeGroups": [],
+  "id": "J3AItAHi7XOrEXUV",
+  "tags": []
+}

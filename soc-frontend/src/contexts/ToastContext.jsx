@@ -3,7 +3,8 @@
 // Simple toast notification system – stable references to prevent
 // infinite re-render loops when used in useCallback dependencies
 // ==============================================================
-import React, { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react'
+import React, { createContext, useContext, useState, useCallback, useMemo } from 'react'
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react'
 
 const ToastContext = createContext(null)
 
@@ -24,9 +25,6 @@ export function ToastProvider({ children }) {
   }, [])
 
   // useMemo so the toast object reference stays stable across renders
-  // This prevents useCallback hooks in consumers (e.g. Dashboard, Layout)
-  // from being invalidated on every toast state update, which caused
-  // an infinite refresh loop.
   const toast = useMemo(() => ({
     success: (m) => add(m, 'success'),
     error:   (m) => add(m, 'error', 5000),
@@ -46,16 +44,28 @@ export function ToastProvider({ children }) {
   )
 }
 
-// Tách component riêng để có nút đóng và animation exit
+// Tách component riêng để có icon trực quan, nút đóng và animation exit
 function ToastItem({ t, onRemove }) {
+  const Icon = {
+    error: AlertCircle,
+    warn: AlertTriangle,
+    success: CheckCircle2,
+    info: Info,
+  }[t.type] || Info
+
   return (
     <div className={`toast ${t.type}`} role="alert">
+      <span className="toast-icon">
+        <Icon size={18} strokeWidth={2.2} />
+      </span>
       <span className="toast-msg">{t.msg}</span>
       <button
         className="toast-close"
         onClick={() => onRemove(t.id)}
         aria-label="Đóng thông báo"
-      >×</button>
+      >
+        <X size={15} />
+      </button>
     </div>
   )
 }

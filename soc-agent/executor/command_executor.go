@@ -50,7 +50,7 @@ func NewCommandExecutor(
 
 // ExecuteProtoCommand - Xử lý lệnh gRPC CommandResponse từ SOC Server
 func (e *CommandExecutor) ExecuteProtoCommand(ctx context.Context, cmd *pb.CommandResponse) {
-	log.Printf("[EXECUTOR] ⚡ Nhận lệnh từ Server: Type=%s, Target='%s', CommandID=%s",
+	log.Printf("[EXECUTOR] Nhận lệnh từ Server: Type=%s, Target='%s', CommandID=%s",
 		cmd.CommandType.String(), cmd.Target, cmd.CommandId)
 
 	var resultMessage string

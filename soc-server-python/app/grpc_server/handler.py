@@ -13,10 +13,12 @@
 # ==============================================================================
 
 import asyncio
+import hashlib
 import json
 import logging
 import os
 import re
+import ssl
 import time
 import uuid
 from datetime import datetime
@@ -133,10 +135,17 @@ class AgentServiceHandler(agent_pb2_grpc.AgentServiceServicer):
                     sender_task = asyncio.create_task(command_sender())
 
                     # Cập nhật trạng thái Agent online trong DB và Redis
+                    mtls_cn, mtls_fp = self._extract_mtls_info(context)
+                    if mtls_fp:
+                        logger.info(
+                            f"[mTLS] 🔒 Xác thực Client Cert thành công cho '{agent_id}': "
+                            f"CN={mtls_cn or 'N/A'}, SHA256={mtls_fp}"
+                        )
                     await self._set_agent_online(
                         agent_id=agent_id,
                         hostname=event.hostname,
                         ip_address=event.ip_address,
+                        mtls_fingerprint=mtls_fp,
                     )
 
                     logger.info(
@@ -561,12 +570,57 @@ class AgentServiceHandler(agent_pb2_grpc.AgentServiceServicer):
         )
 
     # ==========================================================================
+    # Helper: Trích xuất thông tin Client Cert mTLS từ gRPC context
+    # ==========================================================================
+    def _extract_mtls_info(
+        self, context: grpc.aio.ServicerContext
+    ) -> tuple[Optional[str], Optional[str]]:
+        """Trả về (common_name, sha256_fingerprint) nếu kết nối dùng TLS/mTLS."""
+        try:
+            auth_ctx = context.auth_context()
+            if not auth_ctx:
+                return None, None
+            sec_types = auth_ctx.get("transport_security_type", [])
+            if b"ssl" not in sec_types:
+                return None, None
+
+            cn_vals = auth_ctx.get("x509_common_name", [])
+            cn = cn_vals[0].decode("utf-8", errors="ignore") if cn_vals else None
+
+            pem_vals = auth_ctx.get("x509_pem_cert", [])
+            fp = None
+            if pem_vals:
+                pem_str = pem_vals[0].decode("utf-8", errors="ignore")
+                der_bytes = ssl.PEM_cert_to_DER_cert(pem_str)
+                fp = hashlib.sha256(der_bytes).hexdigest()
+            return cn, fp
+        except Exception as e:
+            logger.debug(f"[mTLS] Không trích xuất được auth_context: {e}")
+            return None, None
+
+    # ==========================================================================
     # Helper: Cập nhật Agent status trong DB
     # ==========================================================================
-    async def _set_agent_online(self, agent_id: str, hostname: str, ip_address: str):
+    async def _set_agent_online(
+        self,
+        agent_id: str,
+        hostname: str,
+        ip_address: str,
+        mtls_fingerprint: Optional[str] = None,
+    ):
         """Cập nhật Agent thành online khi bắt đầu stream"""
         async with AsyncSessionLocal() as db:
             try:
+                # Kiểm tra xem fingerprint đã thuộc về agent khác chưa (tránh lỗi unique constraint)
+                can_store_fp = False
+                if mtls_fingerprint:
+                    dup_stmt = select(Agent.id).where(
+                        Agent.mtls_cert_fingerprint == mtls_fingerprint,
+                        Agent.id != agent_id,
+                    )
+                    dup_owner = (await db.execute(dup_stmt)).scalar_one_or_none()
+                    can_store_fp = dup_owner is None
+
                 stmt = select(Agent).where(Agent.id == agent_id)
                 res = await db.execute(stmt)
                 agent = res.scalar_one_or_none()
@@ -574,6 +628,8 @@ class AgentServiceHandler(agent_pb2_grpc.AgentServiceServicer):
                     agent.status = "online"
                     agent.ip_address = ip_address
                     agent.hostname = hostname
+                    if can_store_fp:
+                        agent.mtls_cert_fingerprint = mtls_fingerprint
                 else:
                     db.add(Agent(
                         id=agent_id,
@@ -581,6 +637,7 @@ class AgentServiceHandler(agent_pb2_grpc.AgentServiceServicer):
                         ip_address=ip_address,
                         os_type="unknown",
                         status="online",
+                        mtls_cert_fingerprint=mtls_fingerprint if can_store_fp else None,
                     ))
                 await db.commit()
             except Exception as e:

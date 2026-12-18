@@ -7,6 +7,23 @@ import Layout from '../components/layout/Layout'
 import SkeletonTable from '../components/ui/SkeletonTable'
 import Modal from '../components/ui/Modal'
 import { getBlocklist, unblockIp, getBlockedDomains, unblockDomain, runSshCommand } from '../api/firewall'
+import { formatDateTime } from '../utils/date'
+
+function formatRemainingTTL(expiresAt, remainingSec) {
+  if (!expiresAt && (remainingSec === null || remainingSec === undefined)) {
+    return 'Cố định (Chưa đặt TTL)'
+  }
+  if (typeof remainingSec === 'number') {
+    if (remainingSec <= 0) return 'Sắp tự gỡ...'
+    const h = Math.floor(remainingSec / 3600)
+    const m = Math.floor((remainingSec % 3600) / 60)
+    const s = remainingSec % 60
+    if (h > 0) return `Còn ${h}g ${m}p`
+    if (m > 0) return `Còn ${m}p ${s}s`
+    return `Còn ${s}s`
+  }
+  return formatDateTime(expiresAt)
+}
 
 // ---- SSH Console Component ----------------------------------------
 function SshConsole() {
@@ -317,6 +334,8 @@ export default function Firewall() {
                       <tr>
                         <th>Domain bị chặn</th>
                         <th>Sinkhole IP</th>
+                        <th>Lý do</th>
+                        <th>Thời hạn (TTL)</th>
                         <th>Cơ chế</th>
                         <th style={{ textAlign: 'right' }}>Thao tác</th>
                       </tr>
@@ -326,6 +345,8 @@ export default function Firewall() {
                         <th>IP / CIDR</th>
                         <th>Bảng pfSense</th>
                         <th>Phân loại</th>
+                        <th>Lý do</th>
+                        <th>Thời hạn (TTL)</th>
                         <th>Cơ chế</th>
                         <th style={{ textAlign: 'right' }}>Thao tác</th>
                       </tr>
@@ -337,6 +358,12 @@ export default function Firewall() {
                         {tab === 'domains' && (<>
                           <td className="mono" style={{ fontWeight: 600, color: '#f87171' }}>{item.domain}</td>
                           <td className="mono" style={{ color: 'var(--muted)' }}>{item.sinkhole_ip}</td>
+                          <td style={{ fontSize: 12, maxWidth: 260, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.reason || ''}>
+                            {item.reason || '—'}
+                          </td>
+                          <td style={{ fontSize: 12, color: item.expires_at ? '#fbbf24' : 'var(--muted)', whiteSpace: 'nowrap' }} title={item.expires_at ? `Hết hạn: ${formatDateTime(item.expires_at)}` : ''}>
+                            {formatRemainingTTL(item.expires_at, item.ttl_remaining_seconds)}
+                          </td>
                           <td><span className="tag s-crit">{item.source}</span></td>
                           <td style={{ textAlign: 'right' }}>
                             <button
@@ -369,6 +396,12 @@ export default function Firewall() {
                               {item.type}
                             </span>
                           </td>
+                          <td style={{ fontSize: 12, maxWidth: 240, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={item.reason || ''}>
+                            {item.reason || '—'}
+                          </td>
+                          <td style={{ fontSize: 12, color: item.expires_at ? '#fbbf24' : 'var(--muted)', whiteSpace: 'nowrap' }} title={item.expires_at ? `Hết hạn: ${formatDateTime(item.expires_at)}` : ''}>
+                            {formatRemainingTTL(item.expires_at, item.ttl_remaining_seconds)}
+                          </td>
                           <td style={{ fontSize: 12, color: 'var(--muted)' }}>{item.source}</td>
                           <td style={{ textAlign: 'right' }}>
                             <button
@@ -391,7 +424,7 @@ export default function Firewall() {
                       </tr>
                     ))}
                     {data.length === 0 && (
-                      <tr><td colSpan={5} style={{ textAlign: 'center', padding: 32, color: 'var(--muted)' }}>
+                      <tr><td colSpan={tab === 'domains' ? 6 : 7} style={{ textAlign: 'center', padding: 32, color: 'var(--muted)' }}>
                         {tab === 'domains'
                           ? '📡 Chưa có domain nào bị chặn hoặc không kết nối được pfSense'
                           : '📡 Hiện tại không có IP nào bị chặn trong các bảng pfSense (SOAR_Phishing_BlockList / SOAR_BlockList)'}

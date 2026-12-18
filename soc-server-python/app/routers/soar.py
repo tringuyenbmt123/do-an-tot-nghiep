@@ -27,12 +27,18 @@ class SOARCallbackPayload(BaseModel):
     ai_reason: Optional[str] = ""
     confidence: Optional[float] = 0.0
     human_approved_by: Optional[str] = ""
+    ttl_seconds: Optional[int] = None
 
 
 import uuid
 import time
 from app.grpc_server.connection_manager import global_conn_manager
 from app.services.alert_service import AlertService
+from app.services.firewall_service import (
+    is_protected_ip,
+    is_valid_ip,
+    record_block_entry,
+)
 
 
 @router.post("/callback")
@@ -49,6 +55,33 @@ async def handle_n8n_callback(
 
     soar_service = SOARService(db)
     audit_action, target = await soar_service.handle_callback(payload.dict())
+
+    # Ghi nhận thời hạn chặn (TTL) vào bảng ip_blocklist để Server tự động gỡ khi hết hạn
+    if audit_action == "block_ip" and target:
+        table_name = "SOAR_Phishing_BlockList" if "phishing" in (payload.ai_reason or "").lower() else "SOAR_BlockList"
+        for ip_item in [p.strip() for p in target.split(",") if p.strip()]:
+            if is_valid_ip(ip_item) and not is_protected_ip(ip_item):
+                await record_block_entry(
+                    db,
+                    target=ip_item,
+                    target_type="ip",
+                    table_name=table_name,
+                    reason=payload.ai_reason or "Chặn tự động qua SOAR",
+                    ttl_seconds=payload.ttl_seconds,
+                    alert_id=payload.alert_id,
+                    approved_by=payload.human_approved_by or "AI Auto",
+                )
+    elif audit_action == "block_url" and target:
+        await record_block_entry(
+            db,
+            target=target,
+            target_type="domain",
+            table_name="DNSBL_Unbound",
+            reason=payload.ai_reason or "Phát hiện Phishing Domain qua SOAR",
+            ttl_seconds=payload.ttl_seconds,
+            alert_id=payload.alert_id,
+            approved_by=payload.human_approved_by or "AI Auto",
+        )
 
     # Nếu action là can thiệp (Active Response), đẩy lệnh xuống Agent qua gRPC
     if audit_action in ["kill_process", "block_ip", "block_url"]:

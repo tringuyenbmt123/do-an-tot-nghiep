@@ -18,7 +18,24 @@ async def get_log_events(page: int = 1, limit: int = 50, q: str = None, db: Asyn
     items = (await db.execute(query.limit(limit).offset((page - 1) * limit))).scalars().all()
     
     return {
-        "data": [{"id": i.id, "occurred_at": i.occurred_at, "host": i.host, "source": i.source, "level": i.level, "user": i.user, "ip": i.ip, "message": i.message, "raw": i.raw} for i in items],
+        "data": [
+            {
+                "id": i.id,
+                "occurred_at": (
+                    (i.occurred_at.isoformat() + "Z")
+                    if i.occurred_at and i.occurred_at.tzinfo is None
+                    else (i.occurred_at.isoformat() if i.occurred_at else None)
+                ),
+                "host": i.host,
+                "source": i.source,
+                "level": i.level,
+                "user": i.user,
+                "ip": i.ip,
+                "message": i.message,
+                "raw": i.raw,
+            }
+            for i in items
+        ],
         "total": total,
         "page": page,
         "limit": limit

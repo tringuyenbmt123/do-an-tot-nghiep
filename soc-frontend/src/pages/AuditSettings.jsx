@@ -128,18 +128,21 @@ export default function AuditSettings() {
                     {logs.map(l => (
                       <tr key={l.id}>
                         <td style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
-                          {new Date(l.created_at).toLocaleString('vi-VN')}
+                          {formatDateTime(l.created_at)}
                         </td>
-                        <td style={{ fontWeight: 500 }}>{l.actor}</td>
-                        <td className="mono" style={{ fontSize: 12 }}>{l.action}</td>
+                        <td style={{ fontWeight: 500 }}>{l.actor || '—'}</td>
+                        <td className="mono" style={{ fontSize: 12 }}>{l.action || l.action_taken || l.event_type || '—'}</td>
                         <td className="mono" style={{ fontSize: 12, color: 'var(--accent)' }}>{l.target || '—'}</td>
                         <td>
-                          <span className={`tag ${l.status === 'success' ? 's-ok' : l.status === 'failed' ? 's-crit' : ''}`} style={{ background: 'none', border: 'none' }}>
-                            {l.status === 'success' ? 'Thành công' : l.status === 'failed' ? 'Thất bại' : l.status}
+                          <span className={`tag ${(l.status || 'success') === 'success' ? 's-ok' : l.status === 'failed' ? 's-crit' : ''}`} style={{ background: 'none', border: 'none' }}>
+                            {(l.status || 'success') === 'success' ? 'Thành công' : l.status === 'failed' ? 'Thất bại' : l.status}
                           </span>
                         </td>
-                        <td style={{ fontSize: 12, color: 'var(--muted)', maxWidth: 250, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                          {l.details || '—'}
+                        <td
+                          style={{ fontSize: 12, color: 'var(--muted)', maxWidth: 320, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}
+                          title={l.details || (typeof l.payload_summary === 'string' ? l.payload_summary : '')}
+                        >
+                          {l.details || (typeof l.payload_summary === 'string' ? l.payload_summary : (l.payload_summary ? JSON.stringify(l.payload_summary) : '—'))}
                         </td>
                       </tr>
                     ))}

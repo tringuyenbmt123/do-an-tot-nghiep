@@ -72,10 +72,13 @@ class SOARService:
         payload = {
             "alert_id": alert.id,
             "agent_id": alert.agent_id,
+            "rule_id": alert.rule_id or "",
             "event_type": alert.event_type,
             "severity": alert.severity,
             "title": alert.title or "",
             "description": alert.description or "",
+            "mitre_tactic": alert.mitre_tactic or "",
+            "mitre_technique_id": alert.mitre_technique_id or "",
             "raw_payload": alert.raw_payload or "{}",
             "timestamp": alert.created_at.isoformat() if alert.created_at else datetime.utcnow().isoformat(),
         }
@@ -89,8 +92,14 @@ class SOARService:
                     pid = raw_dict.get("pid") or raw_dict.get("process_id")
                     if pid:
                         payload["process_id"] = str(pid)
+                    if proc_name := raw_dict.get("process_name"):
+                        payload["process_name"] = str(proc_name)
                     if cmdline := raw_dict.get("command_line"):
                         payload["command_line"] = str(cmdline)
+                    if exe_path := raw_dict.get("exe_path"):
+                        payload["exe_path"] = str(exe_path)
+                    if hostname := raw_dict.get("hostname"):
+                        payload["agent_name"] = str(hostname)
                     if src_ip := (raw_dict.get("src_ip") or raw_dict.get("ip_address")):
                         payload["src_ip"] = str(src_ip)
             except Exception:
@@ -110,6 +119,8 @@ class SOARService:
                         "X-SOC-Source": "SOC-Server-Python",
                         "ngrok-skip-browser-warning": "true",
                     }
+                    if settings.n8n_soar_key:
+                        headers["X-SOAR-Key"] = settings.n8n_soar_key
                     resp = await client.post(url, json=payload, headers=headers)
                     if resp.status_code == 404 and "/webhook/" in url:
                         test_url = url.replace("/webhook/", "/webhook-test/")

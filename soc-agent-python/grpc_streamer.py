@@ -176,32 +176,37 @@ class GRPCStreamer:
                 logger.warning("[STREAMER] Heartbeat lỗi: %s", e)
 
     def _create_channel(self):
-        """Tạo gRPC channel (mTLS nếu có cert, hoặc insecure)."""
+        """Tạo gRPC channel (mTLS nếu bật mtls_enabled, hoặc insecure)."""
         target = self._cfg.server_url
+        options = [
+            ("grpc.max_receive_message_length", 50 * 1024 * 1024),
+            ("grpc.max_send_message_length", 10 * 1024 * 1024),
+        ]
 
-        if self._cfg.mtls_enabled and self._cfg.ca_cert_path:
+        if self._cfg.mtls_enabled:
+            if not self._cfg.ca_cert_path or not self._cfg.client_cert_path or not self._cfg.client_key_path:
+                raise ValueError(
+                    "mTLS đang bật nhưng thiếu ca_cert_path / client_cert_path / client_key_path"
+                )
+
             with open(self._cfg.ca_cert_path, "rb") as f:
                 ca_cert = f.read()
+            with open(self._cfg.client_cert_path, "rb") as f:
+                client_cert = f.read()
+            with open(self._cfg.client_key_path, "rb") as f:
+                client_key = f.read()
 
-            if self._cfg.client_cert_path and self._cfg.client_key_path:
-                with open(self._cfg.client_cert_path, "rb") as f:
-                    client_cert = f.read()
-                with open(self._cfg.client_key_path, "rb") as f:
-                    client_key = f.read()
-                credentials = grpc.ssl_channel_credentials(
-                    root_certificates=ca_cert,
-                    private_key=client_key,
-                    certificate_chain=client_cert,
-                )
-            else:
-                credentials = grpc.ssl_channel_credentials(root_certificates=ca_cert)
-
-            return grpc.secure_channel(target, credentials)
-        else:
-            return grpc.insecure_channel(
-                target,
-                options=[
-                    ("grpc.max_receive_message_length", 50 * 1024 * 1024),
-                    ("grpc.max_send_message_length", 10 * 1024 * 1024),
-                ],
+            credentials = grpc.ssl_channel_credentials(
+                root_certificates=ca_cert,
+                private_key=client_key,
+                certificate_chain=client_cert,
             )
+            logger.info(
+                "[STREAMER] 🔒 Kết nối gRPC bằng mTLS (CA: %s, ClientCert: %s)",
+                self._cfg.ca_cert_path,
+                self._cfg.client_cert_path,
+            )
+            return grpc.secure_channel(target, credentials, options=options)
+
+        logger.warning("[STREAMER] ⚠️ Kết nối gRPC ở chế độ INSECURE (mTLS đang tắt)")
+        return grpc.insecure_channel(target, options=options)

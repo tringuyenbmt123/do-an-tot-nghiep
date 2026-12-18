@@ -188,6 +188,7 @@
 #     main()
 
 
+import os
 import paramiko
 import re
 import requests
@@ -204,6 +205,7 @@ PFSENSE_PASS = "pfsense"
 LOG_FILE = "/var/squid/logs/access.log"
 
 N8N_WEBHOOK_URL = "https://undegenerate-alisia-farsightedly.ngrok-free.dev/webhook/phishing-alert"
+SOAR_API_KEY = os.getenv("N8N_SOAR_KEY", "76adbd32cf0b97cb35e1bcdf40a86e64394fc89b63fd248cf1351e8e1eb83a27")
 
 
 
@@ -296,11 +298,14 @@ def is_main_navigation(url: str, ctype: str) -> bool:
 
 def send_to_n8n(payload: dict):
     try:
+        headers = {"ngrok-skip-browser-warning": "true"}
+        if SOAR_API_KEY:
+            headers["X-SOAR-Key"] = SOAR_API_KEY
         resp = requests.post(
             N8N_WEBHOOK_URL,
             json=payload,
             timeout=5,
-            headers={"ngrok-skip-browser-warning": "true"},
+            headers=headers,
         )
         print(f"    -> gửi n8n: HTTP {resp.status_code}")
     except requests.exceptions.RequestException as e:

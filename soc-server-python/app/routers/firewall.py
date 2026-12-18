@@ -1,57 +1,72 @@
+from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
-from sqlalchemy import func
 from pydantic import BaseModel
 from typing import Optional
-import asyncio
 from app.database import get_db
 from app.models.firewall import IpBlocklist
 from app.models.user import User
+from app.services.audit_service import AuditService
 from app.services.auth_service import AuthService
+from app.services.firewall_service import (
+    DNSBL_FILE,
+    VALID_PFCTL_TABLES,
+    cleanup_expired_blocks,
+    remove_block_record,
+    run_pfsense_ssh_async,
+    sanitize_domain,
+    ssh_unblock_domain,
+    ssh_unblock_ip,
+)
 from app.config import settings
 from app.middleware.auth import get_current_user
 
 router = APIRouter(prefix="/api/v1/firewall", tags=["Firewall"])
 
-# ====================== CẤU HÌNH PFSENSE SSH ======================
-PFSENSE_HOST = "192.168.221.221"
-PFSENSE_PORT = 22
-PFSENSE_USER = "admin"
-PFSENSE_PASS = "pfsense"
-DNSBL_FILE   = "/var/unbound/pfb_dnsbl_SOAR.conf"
-# ==================================================================
+
+def _format_ttl_meta(meta: Optional[IpBlocklist]) -> dict:
+    """Chuẩn hóa thông tin TTL và lý do từ bảng ip_blocklist."""
+    if not meta:
+        return {"expires_at": None, "ttl_remaining_seconds": None, "reason_db": None}
+    expires_iso = None
+    remaining = None
+    if meta.expires_at:
+        expires_iso = meta.expires_at.isoformat() + ("Z" if meta.expires_at.tzinfo is None else "")
+        remaining = max(0, int((meta.expires_at - datetime.utcnow()).total_seconds()))
+    return {
+        "expires_at": expires_iso,
+        "ttl_remaining_seconds": remaining,
+        "reason_db": meta.reason,
+    }
 
 
-def _run_ssh_command(command: str) -> dict:
-    """Chạy lệnh SSH đồng bộ trên pfSense, trả về stdout+stderr."""
-    try:
-        import paramiko
-        client = paramiko.SSHClient()
-        client.set_missing_host_key_policy(paramiko.AutoAddPolicy())
-        client.connect(
-            hostname=PFSENSE_HOST,
-            port=PFSENSE_PORT,
-            username=PFSENSE_USER,
-            password=PFSENSE_PASS,
-            timeout=10,
-            look_for_keys=False,
-            allow_agent=False,
+async def _verify_unblock_password(db: AsyncSession, user: dict, password: str) -> None:
+    """Xác thực mật khẩu người dùng hoặc admin trước khi cho phép gỡ chặn."""
+    auth_service = AuthService(db)
+    stmt = select(User).where((User.id == user.get("id")) | (User.username == user.get("username")))
+    user_record = (await db.execute(stmt)).scalar_one_or_none()
+
+    password_valid = False
+    if user_record and auth_service.verify_password(password, user_record.password_hash):
+        password_valid = True
+    elif password == settings.admin_password:
+        password_valid = True
+
+    if not password_valid:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Mật khẩu xác thực không đúng! Vui lòng nhập đúng mật khẩu.",
         )
-        stdin, stdout, stderr = client.exec_command(command, timeout=15)
-        out = stdout.read().decode("utf-8", errors="replace")
-        err = stderr.read().decode("utf-8", errors="replace")
-        exit_code = stdout.channel.recv_exit_status()
-        client.close()
-        return {"output": out, "error": err, "exit_code": exit_code, "command": command}
-    except Exception as e:
-        return {"output": "", "error": str(e), "exit_code": -1, "command": command}
 
 
 @router.get("/blocklist")
-async def get_blocklist(user: dict = Depends(get_current_user)):
+async def get_blocklist(
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
     """
-    Đọc trực tiếp danh sách IP bị chặn trên pfSense:
+    Đọc trực tiếp danh sách IP bị chặn trên pfSense và ghép thông tin TTL từ DB:
     - SOAR_Phishing_BlockList: IP phân giải từ Phishing Domain
     - SOAR_BlockList: IP tấn công mạng / DDoS
     """
@@ -59,8 +74,13 @@ async def get_blocklist(user: dict = Depends(get_current_user)):
         "echo '===PHISHING==='; pfctl -t SOAR_Phishing_BlockList -T show 2>/dev/null; "
         "echo '===ATTACK==='; pfctl -t SOAR_BlockList -T show 2>/dev/null"
     )
-    result = await asyncio.get_event_loop().run_in_executor(None, _run_ssh_command, cmd)
+    result = await run_pfsense_ssh_async(cmd)
     out = result.get("output", "")
+
+    db_rows = (
+        await db.execute(select(IpBlocklist).where(IpBlocklist.target_type == "ip"))
+    ).scalars().all()
+    meta_map = {row.cidr: row for row in db_rows}
 
     items = []
     current_table = "SOAR_Phishing_BlockList"
@@ -79,11 +99,14 @@ async def get_blocklist(user: dict = Depends(get_current_user)):
             current_type = "DDoS / Threat IP"
             continue
 
+        ttl_info = _format_ttl_meta(meta_map.get(line))
         items.append({
             "cidr": line,
             "table": current_table,
             "type": current_type,
-            "reason": f"Chặn tự động qua SOAR ({current_table})",
+            "reason": ttl_info["reason_db"] or f"Chặn tự động qua SOAR ({current_table})",
+            "expires_at": ttl_info["expires_at"],
+            "ttl_remaining_seconds": ttl_info["ttl_remaining_seconds"],
             "source": "pfSense pfctl",
         })
 
@@ -103,33 +126,26 @@ async def unblock_ip(
     db: AsyncSession = Depends(get_db),
     user: dict = Depends(get_current_user),
 ):
-    """Gỡ chặn IP khỏi bảng pfSense pfctl (yêu cầu mật khẩu xác thực)."""
-    # 1. Xác thực mật khẩu
-    auth_service = AuthService(db)
-    stmt = select(User).where((User.id == user.get("id")) | (User.username == user.get("username")))
-    user_record = (await db.execute(stmt)).scalar_one_or_none()
-
-    password_valid = False
-    if user_record and auth_service.verify_password(req.password, user_record.password_hash):
-        password_valid = True
-    elif req.password == settings.admin_password:
-        password_valid = True
-
-    if not password_valid:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Mật khẩu xác thực không đúng! Vui lòng nhập đúng mật khẩu.",
-        )
+    """Gỡ chặn IP khỏi bảng pfSense pfctl (yêu cầu mật khẩu xác thực) và ghi Audit Log."""
+    await _verify_unblock_password(db, user, req.password)
 
     safe_ip = req.ip.strip()
     safe_table = req.table.strip() if req.table else "SOAR_Phishing_BlockList"
-    if safe_table not in ["SOAR_Phishing_BlockList", "SOAR_BlockList"]:
+    if safe_table not in VALID_PFCTL_TABLES:
         raise HTTPException(status_code=400, detail="Bảng pfctl không hợp lệ")
 
-    cmd = f"pfctl -t {safe_table} -T delete {safe_ip}"
-    result = await asyncio.get_event_loop().run_in_executor(None, _run_ssh_command, cmd)
+    result = await ssh_unblock_ip(safe_ip, table=safe_table)
     if result["exit_code"] != 0 and result["error"]:
         raise HTTPException(status_code=500, detail=f"Lỗi khi xóa IP trên pfSense: {result['error']}")
+
+    await remove_block_record(db, safe_ip)
+    await AuditService(db).log_action(
+        event_type="firewall_manual_unblock",
+        source="analyst",
+        action="unblock_ip",
+        actor=user.get("username", "soc_analyst"),
+        payload_summary=f"Unblocked IP {safe_ip} from {safe_table}. Reason: {req.reason}",
+    )
 
     return {
         "success": True,
@@ -140,14 +156,19 @@ async def unblock_ip(
 
 
 @router.get("/domains")
-async def get_blocked_domains(user: dict = Depends(get_current_user)):
-    """Đọc danh sách domain đã bị DNS Sinkhole từ pfSense qua SSH."""
-    result = await asyncio.get_event_loop().run_in_executor(
-        None, _run_ssh_command,
-        f"cat {DNSBL_FILE} 2>/dev/null || echo ''"
-    )
+async def get_blocked_domains(
+    db: AsyncSession = Depends(get_db),
+    user: dict = Depends(get_current_user),
+):
+    """Đọc danh sách domain đã bị DNS Sinkhole từ pfSense qua SSH và ghép TTL từ DB."""
+    result = await run_pfsense_ssh_async(f"cat {DNSBL_FILE} 2>/dev/null || echo ''")
     if result["exit_code"] != 0 and not result["output"]:
         return {"data": [], "total": 0, "error": result["error"]}
+
+    db_rows = (
+        await db.execute(select(IpBlocklist).where(IpBlocklist.target_type == "domain"))
+    ).scalars().all()
+    meta_map = {row.cidr: row for row in db_rows}
 
     domains = []
     for line in result["output"].splitlines():
@@ -159,9 +180,13 @@ async def get_blocked_domains(user: dict = Depends(get_current_user)):
                 parts = inner.split()
                 domain = parts[0]
                 sinkhole_ip = parts[-1] if len(parts) >= 5 else "N/A"
+                ttl_info = _format_ttl_meta(meta_map.get(sanitize_domain(domain)))
                 domains.append({
                     "domain": domain,
                     "sinkhole_ip": sinkhole_ip,
+                    "reason": ttl_info["reason_db"] or "Phát hiện Phishing Domain qua SOAR",
+                    "expires_at": ttl_info["expires_at"],
+                    "ttl_remaining_seconds": ttl_info["ttl_remaining_seconds"],
                     "source": "pfBlockerNG/Unbound"
                 })
             except Exception:
@@ -182,44 +207,38 @@ async def unblock_domain(
     db: AsyncSession = Depends(get_db),
     user: dict = Depends(get_current_user),
 ):
-    """Gỡ chặn domain khỏi pfSense DNS Sinkhole (yêu cầu xác thực mật khẩu người dùng hoặc admin)."""
-    # 1. Xác thực mật khẩu
-    auth_service = AuthService(db)
-    stmt = select(User).where((User.id == user.get("id")) | (User.username == user.get("username")))
-    user_record = (await db.execute(stmt)).scalar_one_or_none()
+    """Gỡ chặn domain khỏi pfSense DNS Sinkhole (yêu cầu xác thực mật khẩu) và ghi Audit Log."""
+    await _verify_unblock_password(db, user, req.password)
 
-    password_valid = False
-    if user_record and auth_service.verify_password(req.password, user_record.password_hash):
-        password_valid = True
-    elif req.password == settings.admin_password:
-        password_valid = True
-
-    if not password_valid:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Mật khẩu xác thực không đúng! Vui lòng nhập mật khẩu tài khoản của bạn để gỡ chặn.",
-        )
-
-    # 2. Làm sạch domain
-    safe_domain = req.domain.strip().lower().replace('"', '').replace("'", "")
+    safe_domain = sanitize_domain(req.domain)
     if not safe_domain:
         raise HTTPException(status_code=400, detail="Domain không hợp lệ")
 
-    # 3. Lệnh xoá dòng chứa domain và reload unbound trên pfSense
-    cmd = (
-        f"grep -v '\"{safe_domain} ' {DNSBL_FILE} > {DNSBL_FILE}.tmp 2>/dev/null && "
-        f"mv {DNSBL_FILE}.tmp {DNSBL_FILE} && "
-        f"/usr/local/sbin/pfSsh.php playback svc restart unbound"
-    )
-    result = await asyncio.get_event_loop().run_in_executor(None, _run_ssh_command, cmd)
+    result = await ssh_unblock_domain(safe_domain, reload_unbound=True)
     if result["exit_code"] != 0 and result["error"]:
         raise HTTPException(status_code=500, detail=f"Lỗi khi thực thi trên pfSense: {result['error']}")
+
+    await remove_block_record(db, safe_domain)
+    await AuditService(db).log_action(
+        event_type="firewall_manual_unblock",
+        source="analyst",
+        action="unblock_domain",
+        actor=user.get("username", "soc_analyst"),
+        payload_summary=f"Unblocked domain {safe_domain} from DNSBL Unbound. Reason: {req.reason}",
+    )
 
     return {
         "success": True,
         "message": f"Đã gỡ chặn domain {safe_domain} thành công và reload lại Unbound DNS.",
         "domain": safe_domain,
     }
+
+
+@router.post("/cleanup-expired")
+async def trigger_expired_unblock(user: dict = Depends(get_current_user)):
+    """Kích hoạt kiểm tra và gỡ các mục chặn đã hết hạn TTL ngay lập tức."""
+    count = await cleanup_expired_blocks()
+    return {"success": True, "unblocked_count": count}
 
 
 ALLOWED_PREFIXES = [
@@ -256,5 +275,5 @@ async def run_pfsense_ssh(req: SSHCommandRequest, user: dict = Depends(get_curre
             detail="Lệnh không nằm trong danh sách cho phép. Đặt confirm=true để chạy lệnh tùy ý."
         )
 
-    result = await asyncio.get_event_loop().run_in_executor(None, _run_ssh_command, cmd)
+    result = await run_pfsense_ssh_async(cmd)
     return result

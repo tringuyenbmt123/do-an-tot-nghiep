@@ -41,7 +41,7 @@ async def init_db():
     async with engine.begin() as conn:
         # Import all models để SQLAlchemy nhận diện
         from app.models import (  # noqa: F401
-            agent, alert, case, rule, indicator, audit_log, user, setting, siem
+            agent, alert, case, rule, indicator, audit_log, user, setting, siem, firewall
         )
         await conn.run_sync(Base.metadata.create_all)
 
@@ -76,6 +76,21 @@ async def init_db():
             """))
         except Exception:
             pass
+
+        # Migration an toàn: Bổ sung cột TTL / metadata cho ip_blocklist nếu bảng đã tồn tại từ trước
+        for alter_sql in [
+            "ALTER TABLE ip_blocklist MODIFY COLUMN cidr VARCHAR(255) NOT NULL",
+            "ALTER TABLE ip_blocklist ADD COLUMN target_type VARCHAR(20) NOT NULL DEFAULT 'ip'",
+            "ALTER TABLE ip_blocklist ADD COLUMN table_name VARCHAR(64) NULL",
+            "ALTER TABLE ip_blocklist ADD COLUMN ttl_seconds INT NULL",
+            "ALTER TABLE ip_blocklist ADD COLUMN alert_id VARCHAR(36) NULL",
+            "ALTER TABLE ip_blocklist ADD COLUMN approved_by VARCHAR(255) NULL",
+        ]:
+            try:
+                from sqlalchemy import text
+                await conn.execute(text(alter_sql))
+            except Exception:
+                pass
 
     logger.info("[DATABASE] AutoMigrate hoàn tất - Tất cả bảng đã sẵn sàng!")
 

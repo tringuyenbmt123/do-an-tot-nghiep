@@ -45,12 +45,21 @@ class Settings(BaseSettings):
     SOAR_WEBHOOK_TIMEOUT: int = 10
     SOAR_MAX_RETRIES: int = 3
     SOAR_CALLBACK_SECRET: str = ""
+    N8N_SOAR_KEY: str = ""
 
     # Threat Intelligence / VirusTotal
     VIRUSTOTAL_API_KEY: str = "1704eec5b8523df1ed5aed2e974e7053fad61c9ddb67b69f4879740782f4c877"
 
-    # Alert
+    # Alert & Firewall TTL
     ALERT_RETENTION_DAYS: int = 7
+    FIREWALL_BLOCK_TTL_SECONDS: int = 3600
+
+    # gRPC & mTLS
+    GRPC_PORT: int = 50051
+    MTLS_ENABLED: bool = False
+    CA_CERT_PATH: str = "certs/ca.crt"
+    SERVER_CERT_PATH: str = "certs/server.crt"
+    SERVER_KEY_PATH: str = "certs/server.key"
 
     # Backward-compatible property getters
     @property
@@ -108,6 +117,10 @@ class Settings(BaseSettings):
     @property
     def soar_callback_secret(self) -> str:
         return self.SOAR_CALLBACK_SECRET
+
+    @property
+    def n8n_soar_key(self) -> str:
+        return self.N8N_SOAR_KEY
 
     @property
     def alert_retention_days(self) -> int:

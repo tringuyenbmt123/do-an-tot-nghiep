@@ -14,6 +14,7 @@ from typing import Optional, Callable
 import grpc
 import grpc.aio
 
+from app.config import settings
 from app.grpc_server import agent_pb2_grpc
 from app.grpc_server.handler import AgentServiceHandler
 from app.grpc_server.connection_manager import ConnectionManager
@@ -21,32 +22,47 @@ from app.rules.engine import RuleEngine
 
 logger = logging.getLogger(__name__)
 
-# Port gRPC — giữ nguyên như Go server (port 50051)
-GRPC_PORT = int(os.getenv("GRPC_PORT", "50051"))
+# Thư mục gốc của soc-server-python để resolve đường dẫn cert tương đối
+_SERVER_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
-# Đường dẫn cert mTLS (tùy chọn, nếu có)
-MTLS_ENABLED    = os.getenv("MTLS_ENABLED", "false").lower() == "true"
-CA_CERT_PATH    = os.getenv("CA_CERT_PATH", "certs/ca.crt")
-SERVER_CERT_PATH = os.getenv("SERVER_CERT_PATH", "certs/server.crt")
-SERVER_KEY_PATH  = os.getenv("SERVER_KEY_PATH", "certs/server.key")
+# Port gRPC — giữ nguyên như Go server (port 50051)
+GRPC_PORT = settings.GRPC_PORT
+
+# Đường dẫn cert mTLS (đọc từ settings/.env hoặc biến môi trường)
+MTLS_ENABLED     = settings.MTLS_ENABLED
+CA_CERT_PATH     = settings.CA_CERT_PATH
+SERVER_CERT_PATH = settings.SERVER_CERT_PATH
+SERVER_KEY_PATH  = settings.SERVER_KEY_PATH
+
+
+def _resolve_cert_path(path: str) -> str:
+    """Resolve đường dẫn cert tương đối theo CWD hoặc thư mục gốc soc-server-python."""
+    if os.path.isabs(path) or os.path.exists(path):
+        return path
+    candidate = os.path.join(_SERVER_ROOT, path)
+    return candidate if os.path.exists(candidate) else path
 
 
 def create_server_credentials() -> Optional[grpc.ServerCredentials]:
     """
     Tạo mTLS credentials cho gRPC Server nếu MTLS_ENABLED=true.
     Nếu cert không tồn tại hoặc MTLS_ENABLED=false → trả về None (insecure).
-    Tương đương: createMTLSConfig() trong server.go
+  
     """
     if not MTLS_ENABLED:
         logger.info("[gRPC SERVER] mTLS đang tắt - Chạy ở chế độ INSECURE (dev mode)")
         return None
 
     try:
-        with open(CA_CERT_PATH, "rb") as f:
+        ca_path = _resolve_cert_path(CA_CERT_PATH)
+        cert_path = _resolve_cert_path(SERVER_CERT_PATH)
+        key_path = _resolve_cert_path(SERVER_KEY_PATH)
+
+        with open(ca_path, "rb") as f:
             ca_cert = f.read()
-        with open(SERVER_CERT_PATH, "rb") as f:
+        with open(cert_path, "rb") as f:
             server_cert = f.read()
-        with open(SERVER_KEY_PATH, "rb") as f:
+        with open(key_path, "rb") as f:
             server_key = f.read()
 
         credentials = grpc.ssl_server_credentials(

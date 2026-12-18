@@ -480,7 +480,7 @@ export default function Playbooks() {
                     <tr key={item.id} className="cl">
                       {tab === 'list' ? (
                         <>
-                          <td style={{ fontWeight: 600, color: '#f8fafc' }}>
+                          <td style={{ fontWeight: 600, color: 'var(--text)' }}>
                             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                               <Bot size={16} color="var(--primary)" />
                               {item.name}
@@ -623,7 +623,7 @@ export default function Playbooks() {
                       ) : (
                         <>
                           <td style={{ fontWeight: 600 }}>#{item.id}</td>
-                          <td style={{ fontWeight: 500, color: '#f1f5f9' }}>
+                          <td style={{ fontWeight: 500, color: 'var(--text)' }}>
                             {item.playbook_name || `Playbook #${item.playbook_id}`}
                           </td>
                           <td>

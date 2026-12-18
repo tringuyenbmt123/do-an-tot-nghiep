@@ -145,6 +145,18 @@ async def agent_healthcheck_loop():
         await asyncio.sleep(30)
 
 
+async def firewall_ttl_unblock_loop():
+    """Background task định kỳ mỗi 60s kiểm tra và tự động gỡ chặn IP/Domain hết hạn TTL trên pfSense"""
+    from app.services.firewall_service import cleanup_expired_blocks
+
+    while True:
+        try:
+            await cleanup_expired_blocks()
+        except Exception as e:
+            logger.error(f"[FIREWALL TTL] Lỗi khi tự động gỡ chặn hết hạn: {e}")
+        await asyncio.sleep(60)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("==================================================")
@@ -168,11 +180,24 @@ async def lifespan(app: FastAPI):
             if settings.soar_enabled:
                 from app.services.soar_service import SOARService
                 from app.models.alert import Alert
-                # Tạo Alert object tạm để check điều kiện
+                # Truyền đầy đủ metadata & raw_payload để n8n/Ollama có đủ ngữ cảnh (agent_id, pid, command_line...)
                 tmp_alert = Alert()
+                tmp_alert.id = alert_data.get("id", "")
+                tmp_alert.agent_id = alert_data.get("agent_id", "")
+                tmp_alert.rule_id = alert_data.get("rule_id")
                 tmp_alert.event_type = alert_data.get("event_type", "")
-                tmp_alert.severity   = alert_data.get("severity", "")
-                tmp_alert.id         = alert_data.get("id", "")
+                tmp_alert.severity = alert_data.get("severity", "")
+                tmp_alert.title = alert_data.get("title", "")
+                tmp_alert.description = alert_data.get("description", "")
+                tmp_alert.raw_payload = alert_data.get("raw_payload", "{}")
+                tmp_alert.mitre_tactic = alert_data.get("mitre_tactic")
+                tmp_alert.mitre_technique_id = alert_data.get("mitre_technique_id")
+                created_str = alert_data.get("created_at")
+                if isinstance(created_str, str) and created_str:
+                    try:
+                        tmp_alert.created_at = datetime.fromisoformat(created_str.rstrip("Z"))
+                    except ValueError:
+                        tmp_alert.created_at = datetime.utcnow()
                 async with AsyncSessionLocal() as db:
                     soar = SOARService(db)
                     if soar.should_dispatch_to_n8n(tmp_alert):
@@ -188,15 +213,17 @@ async def lifespan(app: FastAPI):
         redis_client=None,  # Có thể truyền redis client nếu cần
     )
 
-    # 5. Chạy background cleanup job & agent healthcheck job
+    # 5. Chạy background cleanup job, agent healthcheck & firewall TTL auto-unblock job
     cleanup_task = asyncio.create_task(alert_cleanup_loop())
     healthcheck_task = asyncio.create_task(agent_healthcheck_loop())
+    firewall_ttl_task = asyncio.create_task(firewall_ttl_unblock_loop())
 
     yield
 
     # Graceful shutdown
     cleanup_task.cancel()
     healthcheck_task.cancel()
+    firewall_ttl_task.cancel()
     logger.info("[gRPC SERVER]  Đang graceful shutdown gRPC Server...")
     await grpc_server.stop(grace=5)
     logger.info(" SOC Server Python đã dừng.")

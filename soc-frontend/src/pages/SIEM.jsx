@@ -9,15 +9,16 @@ import EmptyState from '../components/ui/EmptyState'
 import Pagination from '../components/ui/Pagination'
 import { getSiemEvents } from '../api/siem'
 import { useDebounce } from '../hooks/useDebounce'
+import { formatDateTime } from '../utils/date'
 
 const PAGE_SIZE = 50
 
 export default function SIEM() {
-  const [logs, setLogs]           = useState([])
-  const [total, setTotal]         = useState(0)
-  const [page, setPage]           = useState(1)
-  const [loading, setLoading]     = useState(true)
-  const [search, setSearch]       = useState('')
+  const [logs, setLogs] = useState([])
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [loading, setLoading] = useState(true)
+  const [search, setSearch] = useState('')
   const [exporting, setExporting] = useState(false)
   const dSearch = useDebounce(search, 400)
 
@@ -50,12 +51,12 @@ export default function SIEM() {
         return (str.includes(',') || str.includes('"') || str.includes('\n')) ? `"${str}"` : str
       }
 
-      const headers = ['ID','Thời gian','Host','Nguồn (Source)','Mức độ (Level)','Người dùng','IP','Nội dung (Message)']
+      const headers = ['ID', 'Thời gian', 'Host', 'Nguồn (Source)', 'Mức độ (Level)', 'Người dùng', 'IP', 'Nội dung (Message)']
       const csvRows = [
         headers.join(','),
         ...rows.map(l => [
           esc(l.id),
-          esc(l.occurred_at ? new Date(l.occurred_at).toLocaleString('vi-VN') : ''),
+          esc(l.occurred_at ? formatDateTime(l.occurred_at) : ''),
           esc(l.host),
           esc(l.source),
           esc(l.level),
@@ -71,7 +72,7 @@ export default function SIEM() {
 
       const now = new Date()
       const pad = (n) => String(n).padStart(2, '0')
-      const ts = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`
+      const ts = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}`
       const suffix = dSearch ? `_${dSearch.slice(0, 20).replace(/\s+/g, '_')}` : ''
 
       const a = document.createElement('a')
@@ -158,7 +159,7 @@ export default function SIEM() {
                   {logs.map(l => (
                     <tr key={l.id} className="cl">
                       <td style={{ fontSize: 12, color: 'var(--muted)', whiteSpace: 'nowrap' }}>
-                        {new Date(l.occurred_at).toLocaleString('vi-VN')}
+                        {formatDateTime(l.occurred_at)}
                       </td>
                       <td style={{ fontWeight: 500 }}>{l.host || '-'}</td>
                       <td className="mono" style={{ fontSize: 12 }}>{l.source}</td>

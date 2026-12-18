@@ -26,8 +26,8 @@
   ],
   "network_monitor_enabled": false,
   "network_poll_interval_seconds": 10,
-  "mtls_enabled": false,
-  "ca_cert_path": "",
-  "client_cert_path": "",
-  "client_key_path": ""
+  "mtls_enabled": true,
+  "ca_cert_path": "certs/ca.crt",
+  "client_cert_path": "certs/agent.crt",
+  "client_key_path": "certs/agent.key"
 }

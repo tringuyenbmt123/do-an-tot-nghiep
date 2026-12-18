@@ -627,6 +627,8 @@ async def trigger_playbook_run(
         "X-SOC-Source": "SOC-Server-Python",
         "ngrok-skip-browser-warning": "true",
     }
+    if settings.n8n_soar_key:
+        headers["X-SOAR-Key"] = settings.n8n_soar_key
 
     n8n_success = False
     n8n_msg = ""

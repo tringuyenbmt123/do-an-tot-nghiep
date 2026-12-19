@@ -129,16 +129,30 @@ class AgentServiceHandler(agent_pb2_grpc.AgentServiceServicer):
                     await self.conn_manager.register(conn)
                     registered = True
 
-                    # Log xác thực chứng chỉ mTLS nếu có
+                    # Log & kiểm tra xác thực chứng chỉ mTLS nếu có
                     try:
                         auth_ctx = context.auth_context() or {}
                         sec_type = [v.decode("utf-8", errors="ignore") for v in auth_ctx.get("transport_security_type", [])]
                         cn_list = [v.decode("utf-8", errors="ignore") for v in auth_ctx.get("x509_common_name", [])]
                         if "ssl" in sec_type or cn_list:
+                            cert_cn = cn_list[0] if cn_list else "N/A"
+                            # Nếu cert được cấp riêng theo agent_id (không phải cert legacy 'soc-agent'), bắt buộc khớp agent_id
+                            if cert_cn not in ("N/A", "soc-agent") and cert_cn != agent_id:
+                                logger.warning(
+                                    f"[mTLS] Từ chối kết nối: cert CN='{cert_cn}' không khớp agent_id='{agent_id}'"
+                                )
+                                await self.conn_manager.unregister(agent_id)
+                                registered = False
+                                await context.abort(
+                                    grpc.StatusCode.PERMISSION_DENIED,
+                                    f"mTLS certificate CN ({cert_cn}) does not match agent_id ({agent_id})",
+                                )
                             logger.info(
                                 f"[mTLS] Kết nối qua chứng chỉ thành công: Agent '{agent_id}' "
-                                f"(CN={cn_list[0] if cn_list else 'N/A'}, transport={','.join(sec_type) or 'ssl'})"
+                                f"(CN={cert_cn}, transport={','.join(sec_type) or 'ssl'})"
                             )
+                    except grpc.aio.AbortError:
+                        raise
                     except Exception:
                         pass
 

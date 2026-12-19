@@ -41,7 +41,7 @@ python -m venv venv
 & .\venv\Scripts\python.exe -m pip install --upgrade pip | Out-Null
 & .\venv\Scripts\pip.exe install -r requirements.txt | Out-Null
 
-Write-Host "[4/4] Tao file cau hinh config.json..." -ForegroundColor Yellow
+Write-Host "[4/4] Tao file cau hinh config.json & dang ky cert mTLS..." -ForegroundColor Yellow
 $config = @{
     server_url = $ServerUrl
     agent_id = $AgentId
@@ -49,8 +49,16 @@ $config = @{
     heartbeat_interval_seconds = 5
     metric_interval_seconds = 1
     fim_enabled = $true
+    mtls_enabled = $true
+    ca_cert_path = "certs/ca.crt"
+    client_cert_path = "certs/agent.crt"
+    client_key_path = "certs/agent.key"
 }
 $config | ConvertTo-Json -Depth 2 | Out-File -FilePath "$DestDir\config.json" -Encoding UTF8
+
+if (Test-Path "$DestDir\enroll_certs.py") {
+    & .\venv\Scripts\python.exe "$DestDir\enroll_certs.py" --config "$DestDir\config.json"
+}
 
 Write-Host ""
 Write-Host "========================================================================" -ForegroundColor Green

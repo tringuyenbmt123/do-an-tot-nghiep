@@ -99,7 +99,7 @@ fi
 # Cài đặt thêm các thư viện cho DDoS Flow Sensor
 "$DIR/venv/bin/pip" install scapy requests psutil pandas numpy joblib -q
 
-echo -e "\n${YELLOW}[4/5] Tạo cấu hình config.json...${NC}"
+echo -e "\n${YELLOW}[4/5] Tạo cấu hình config.json & đăng ký cert mTLS...${NC}"
 cat > config.json <<EOF
 {
   "server_url": "$SERVER_URL",
@@ -112,9 +112,18 @@ cat > config.json <<EOF
   "metrics_enabled": true,
   "log_tailer_enabled": true,
   "process_monitor_enabled": true,
-  "network_monitor_enabled": true
+  "network_monitor_enabled": true,
+  "mtls_enabled": true,
+  "ca_cert_path": "certs/ca.crt",
+  "client_cert_path": "certs/agent.crt",
+  "client_key_path": "certs/agent.key"
 }
 EOF
+
+if [ -f "$DIR/enroll_certs.py" ]; then
+    "$DIR/venv/bin/python" "$DIR/enroll_certs.py" --config "$DIR/config.json" || echo "Cảnh báo: Không thể tự động đăng ký cert mTLS, Agent sẽ thử lại khi khởi động."
+    chmod 600 "$DIR/certs/agent.key" 2>/dev/null || true
+fi
 
 echo -e "\n${YELLOW}[5/5] Đăng ký Systemd Services...${NC}"
 

@@ -77,6 +77,21 @@ def run_agent(cfg, stop_event: threading.Event):
         cfg.buffer_size,
     )
 
+    # 0. Tự động đăng ký chứng chỉ mTLS riêng nếu bật mTLS mà chưa có cert
+    if cfg.mtls_enabled:
+        try:
+            from enroll_certs import enroll_agent
+            enroll_agent(
+                server_url=cfg.server_url,
+                agent_id=cfg.agent_id,
+                secret_key=cfg.agent_secret_key,
+                ca_cert_path=cfg.ca_cert_path or "certs/ca.crt",
+                client_cert_path=cfg.client_cert_path or "certs/agent.crt",
+                client_key_path=cfg.client_key_path or "certs/agent.key",
+            )
+        except Exception as e:
+            logger.warning("[PKI] Không thể tự động enroll cert mTLS: %s", e)
+
     # 1. Khởi tạo In-Memory Buffer
     from buffer import EventBuffer
     event_buffer = EventBuffer(cfg.buffer_size)

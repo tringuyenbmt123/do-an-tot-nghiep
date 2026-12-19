@@ -13,10 +13,13 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query, status
 from fastapi.responses import Response, PlainTextResponse
 from pydantic import BaseModel
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
+from app.models.agent import Agent
 from app.services.agent_service import AgentService
+from app.services.cert_service import issue_agent_cert_from_csr, issue_agent_cert_bundle
 from app.middleware.auth import get_current_user
 from app.grpc_server.connection_manager import global_conn_manager
 from app.grpc_server import agent_pb2
@@ -42,6 +45,15 @@ class QuarantineFileRequest(BaseModel):
 
 class IsolateNetworkRequest(BaseModel):
     reason: Optional[str] = ""
+
+
+class AgentEnrollRequest(BaseModel):
+    agent_id: str
+    secret_key: str
+    csr_pem: Optional[str] = None
+    hostname: Optional[str] = None
+    ip_address: Optional[str] = None
+    os_type: Optional[str] = None
 
 
 @router.get("")
@@ -284,10 +296,9 @@ async def download_agent_package():
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode="w:gz") as tar:
         for root, dirs, files in os.walk(agent_dir):
-            if "__pycache__" in root or ".git" in root or "test_logs" in root or "venv" in root:
-                continue
+            dirs[:] = [d for d in dirs if d not in ("__pycache__", ".git", "test_logs", "venv", "certs")]
             for file in files:
-                if file.endswith((".pyc", ".spec", ".log")):
+                if file.endswith((".pyc", ".spec", ".log", ".crt", ".key", ".pem", ".csr")):
                     continue
                 full_path = os.path.join(root, file)
                 rel_path = os.path.relpath(full_path, agent_dir)
@@ -303,6 +314,86 @@ async def download_agent_package():
             "Content-Length": str(len(data)),
         },
     )
+
+
+@router.post("/enroll")
+async def enroll_agent_cert(
+    req: AgentEnrollRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """
+    Cấp phát chứng chỉ mTLS riêng cho từng Agent khi cài đặt.
+    - Nếu Agent gửi CSR (csr_pem): Server chỉ ký cert từ CSR (private key không rời máy Agent).
+    - Nếu không có CSR: Server sinh cặp key + cert riêng cho Agent đó.
+    """
+    expected_secret = os.getenv("AGENT_SECRET_KEY", "soc-agent-secret-token-2026")
+    if not req.secret_key or req.secret_key != expected_secret:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Secret key không hợp lệ để cấp chứng chỉ Agent",
+        )
+
+    agent_id = req.agent_id.strip()
+    if not agent_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="agent_id không được để trống",
+        )
+
+    ca_cert_path = os.getenv("CA_CERT_PATH", "certs/ca.crt")
+
+    try:
+        if req.csr_pem:
+            ca_pem, agent_crt_pem, fingerprint = issue_agent_cert_from_csr(
+                csr_pem=req.csr_pem.encode("utf-8"),
+                agent_id=agent_id,
+                ca_cert_path=ca_cert_path,
+            )
+            agent_key_pem = None
+        else:
+            ca_pem, agent_crt_pem, agent_key_pem, fingerprint = issue_agent_cert_bundle(
+                agent_id=agent_id,
+                ca_cert_path=ca_cert_path,
+            )
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Lỗi cấp chứng chỉ mTLS: {e}")
+
+    # Lưu SHA-256 fingerprint của cert vào DB cho Agent
+    stmt = select(Agent).where(Agent.id == agent_id)
+    res = await db.execute(stmt)
+    agent = res.scalar_one_or_none()
+    if agent:
+        agent.mtls_cert_fingerprint = fingerprint
+        if req.hostname:
+            agent.hostname = req.hostname
+        if req.ip_address:
+            agent.ip_address = req.ip_address
+        if req.os_type:
+            agent.os_type = req.os_type
+    else:
+        db.add(Agent(
+            id=agent_id,
+            hostname=req.hostname or agent_id,
+            ip_address=req.ip_address or "0.0.0.0",
+            os_type=req.os_type or "unknown",
+            status="offline",
+            mtls_cert_fingerprint=fingerprint,
+        ))
+    await db.commit()
+
+    mtls_enabled = os.getenv("MTLS_ENABLED", "false").lower() == "true"
+    resp = {
+        "agent_id": agent_id,
+        "mtls_enabled": mtls_enabled,
+        "ca_cert": ca_pem.decode("utf-8"),
+        "agent_cert": agent_crt_pem.decode("utf-8"),
+        "fingerprint": fingerprint,
+    }
+    if agent_key_pem is not None:
+        resp["agent_key"] = agent_key_pem.decode("utf-8")
+    return resp
 
 
 @router.get("/install.sh")
@@ -374,7 +465,7 @@ if [ -f "requirements.txt" ]; then
 fi
 "$DIR/venv/bin/pip" install scapy requests psutil pandas numpy joblib -q
 
-echo -e "\\n${{YELLOW}}[4/4] Cấu hình và kích hoạt Systemd Services...${{NC}}"
+echo -e "\\n${{YELLOW}}[4/4] Cấu hình mTLS và kích hoạt Systemd Services...${{NC}}"
 cat > config.json <<EOF
 {{
   "server_url": "$SERVER_URL",
@@ -387,9 +478,18 @@ cat > config.json <<EOF
   "metrics_enabled": true,
   "log_tailer_enabled": true,
   "process_monitor_enabled": true,
-  "network_monitor_enabled": true
+  "network_monitor_enabled": true,
+  "mtls_enabled": true,
+  "ca_cert_path": "certs/ca.crt",
+  "client_cert_path": "certs/agent.crt",
+  "client_key_path": "certs/agent.key"
 }}
 EOF
+
+if [ -f "$DIR/enroll_certs.py" ]; then
+    "$DIR/venv/bin/python" "$DIR/enroll_certs.py" --config "$DIR/config.json" || echo "Cảnh báo: Không thể tự động đăng ký cert mTLS, vui lòng kiểm tra kết nối tới port 8080."
+    chmod 600 "$DIR/certs/agent.key" 2>/dev/null || true
+fi
 
 # 1. Service SOC EDR Agent
 cat > /etc/systemd/system/soc-agent.service <<EOF

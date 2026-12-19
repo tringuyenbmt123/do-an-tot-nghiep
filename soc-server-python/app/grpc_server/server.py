@@ -21,6 +21,7 @@ from app.grpc_server import agent_pb2_grpc
 from app.grpc_server.handler import AgentServiceHandler
 from app.grpc_server.connection_manager import ConnectionManager
 from app.rules.engine import RuleEngine
+from app.services.cert_service import ensure_server_certs
 
 logger = logging.getLogger(__name__)
 
@@ -45,6 +46,11 @@ def create_server_credentials() -> Optional[grpc.ServerCredentials]:
         return None
 
     try:
+        ensure_server_certs(
+            ca_cert_path=CA_CERT_PATH,
+            server_cert_path=SERVER_CERT_PATH,
+            server_key_path=SERVER_KEY_PATH,
+        )
         with open(CA_CERT_PATH, "rb") as f:
             ca_cert = f.read()
         with open(SERVER_CERT_PATH, "rb") as f:

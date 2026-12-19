@@ -11,7 +11,7 @@ import { getBlocklist, unblockIp, getBlockedDomains, unblockDomain, runSshComman
 // ---- SSH Console Component ----------------------------------------
 function SshConsole() {
   const [history, setHistory] = useState([
-    { type: 'info', text: '# pfSense SSH Console — 192.168.221.221' },
+    { type: 'info', text: '# pfSense SSH Console — 192.168.91.161' },
     { type: 'info', text: '# Gõ lệnh rồi nhấn Enter hoặc bấm nút Chạy' },
     { type: 'info', text: '# Ví dụ: pfctl -t SOAR_Phishing_BlockList -T show' },
     { type: 'info', text: '' },
@@ -21,16 +21,16 @@ function SshConsole() {
   const [cmdHistory, setCmdHistory] = useState([])
   const [histIdx, setHistIdx] = useState(-1)
   const bottomRef = useRef(null)
-  const inputRef  = useRef(null)
+  const inputRef = useRef(null)
 
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }) }, [history])
 
   const QUICK_CMDS = [
-    { label: 'Phishing IPs',    cmd: 'pfctl -t SOAR_Phishing_BlockList -T show' },
-    { label: 'Attack IPs',      cmd: 'pfctl -t SOAR_BlockList -T show' },
+    { label: 'Phishing IPs', cmd: 'pfctl -t SOAR_Phishing_BlockList -T show' },
+    { label: 'DDoS Blocked IPs', cmd: 'pfctl -t DDoS_Blocked_IPs -T show' },
     { label: 'Domain Sinkhole', cmd: 'cat /var/unbound/pfb_dnsbl_SOAR.conf' },
-    { label: 'Tất cả Tables',   cmd: 'pfctl -s Tables' },
-    { label: 'Uptime',          cmd: 'uptime' },
+    { label: 'Tất cả Tables', cmd: 'pfctl -s Tables' },
+    { label: 'Uptime', cmd: 'uptime' },
     { label: 'Restart Unbound', cmd: '/usr/local/sbin/pfSsh.php playback svc restart unbound' },
   ]
 
@@ -45,7 +45,7 @@ function SshConsole() {
     try {
       const res = await runSshCommand(c)
       const out = res.data?.output || ''
-      const err = res.data?.error  || ''
+      const err = res.data?.error || ''
       const code = res.data?.exit_code
       if (out) setHistory(h => [...h, { type: 'out', text: out.trimEnd() }])
       if (err) setHistory(h => [...h, { type: 'err', text: err.trimEnd() }])
@@ -79,9 +79,9 @@ function SshConsole() {
   }
 
   const colorClass = (type) => {
-    if (type === 'cmd')  return '#7dd3fc'   // blue
-    if (type === 'err')  return '#f87171'   // red
-    if (type === 'ok')   return '#4ade80'   // green
+    if (type === 'cmd') return '#7dd3fc'   // blue
+    if (type === 'err') return '#f87171'   // red
+    if (type === 'ok') return '#4ade80'   // green
     if (type === 'info') return '#94a3b8'   // muted
     return '#e2e8f0'                        // white
   }
@@ -149,8 +149,8 @@ function SshConsole() {
 
 // ---- Main Page ----------------------------------------------------
 export default function Firewall() {
-  const [tab, setTab]     = useState('domains')
-  const [data, setData]   = useState([])
+  const [tab, setTab] = useState('domains')
+  const [data, setData] = useState([])
   const [loading, setLoading] = useState(true)
 
   // Modal gỡ chặn domain
@@ -181,11 +181,11 @@ export default function Firewall() {
     setLoading(true)
     try {
       let res
-      if      (tab === 'domains')   res = await getBlockedDomains()
+      if (tab === 'domains') res = await getBlockedDomains()
       else if (tab === 'blocklist') res = await getBlocklist()
       setData(res.data?.data || [])
     } catch { setData([]) }
-    finally  { setLoading(false) }
+    finally { setLoading(false) }
   }, [tab])
 
   useEffect(() => { load() }, [load])
@@ -266,9 +266,9 @@ export default function Firewall() {
   }
 
   const TABS = [
-    { key: 'domains',   label: 'Domain Sinkhole',  icon: <Globe size={14} /> },
-    { key: 'blocklist', label: 'IP Blocklist',     icon: <Shield size={14} /> },
-    { key: 'ssh',       label: 'pfSense Console',  icon: <Terminal size={14} /> },
+    { key: 'domains', label: 'Domain Sinkhole', icon: <Globe size={14} /> },
+    { key: 'blocklist', label: 'IP Blocklist', icon: <Shield size={14} /> },
+    { key: 'ssh', label: 'pfSense Console', icon: <Terminal size={14} /> },
   ]
 
   return (
@@ -393,8 +393,8 @@ export default function Firewall() {
                     {data.length === 0 && (
                       <tr><td colSpan={5} style={{ textAlign: 'center', padding: 32, color: 'var(--muted)' }}>
                         {tab === 'domains'
-                          ? '📡 Chưa có domain nào bị chặn hoặc không kết nối được pfSense'
-                          : '📡 Hiện tại không có IP nào bị chặn trong các bảng pfSense (SOAR_Phishing_BlockList / SOAR_BlockList)'}
+                          ? 'Chưa có domain nào bị chặn hoặc không kết nối được pfSense'
+                          : 'Hiện tại không có IP nào bị chặn trong các bảng pfSense (SOAR_Phishing_BlockList / DDoS_Blocked_IPs)'}
                       </td></tr>
                     )}
                   </tbody>

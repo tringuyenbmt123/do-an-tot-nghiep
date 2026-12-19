@@ -5,6 +5,7 @@ from sqlalchemy import func
 from pydantic import BaseModel
 from typing import Optional
 import asyncio
+import os
 from app.database import get_db
 from app.models.firewall import IpBlocklist
 from app.models.user import User
@@ -15,11 +16,11 @@ from app.middleware.auth import get_current_user
 router = APIRouter(prefix="/api/v1/firewall", tags=["Firewall"])
 
 # ====================== CẤU HÌNH PFSENSE SSH ======================
-PFSENSE_HOST = "192.168.221.221"
-PFSENSE_PORT = 22
-PFSENSE_USER = "admin"
-PFSENSE_PASS = "pfsense"
-DNSBL_FILE   = "/var/unbound/pfb_dnsbl_SOAR.conf"
+PFSENSE_HOST = os.getenv("PFSENSE_HOST", "192.168.91.161")
+PFSENSE_PORT = int(os.getenv("PFSENSE_PORT", "22"))
+PFSENSE_USER = os.getenv("PFSENSE_USER", "admin")
+PFSENSE_PASS = os.getenv("PFSENSE_PASS", "pfsense")
+DNSBL_FILE   = os.getenv("PFSENSE_DNSBL_FILE", "/var/unbound/pfb_dnsbl_SOAR.conf")
 # ==================================================================
 
 
@@ -53,11 +54,11 @@ async def get_blocklist(user: dict = Depends(get_current_user)):
     """
     Đọc trực tiếp danh sách IP bị chặn trên pfSense:
     - SOAR_Phishing_BlockList: IP phân giải từ Phishing Domain
-    - SOAR_BlockList: IP tấn công mạng / DDoS
+    - DDoS_Blocked_IPs: IP tấn công mạng / DDoS
     """
     cmd = (
         "echo '===PHISHING==='; pfctl -t SOAR_Phishing_BlockList -T show 2>/dev/null; "
-        "echo '===ATTACK==='; pfctl -t SOAR_BlockList -T show 2>/dev/null"
+        "echo '===ATTACK==='; pfctl -t DDoS_Blocked_IPs -T show 2>/dev/null"
     )
     result = await asyncio.get_event_loop().run_in_executor(None, _run_ssh_command, cmd)
     out = result.get("output", "")
@@ -75,7 +76,7 @@ async def get_blocklist(user: dict = Depends(get_current_user)):
             current_type = "Phishing IP"
             continue
         if line == "===ATTACK===":
-            current_table = "SOAR_BlockList"
+            current_table = "DDoS_Blocked_IPs"
             current_type = "DDoS / Threat IP"
             continue
 
@@ -122,8 +123,8 @@ async def unblock_ip(
         )
 
     safe_ip = req.ip.strip()
-    safe_table = req.table.strip() if req.table else "SOAR_Phishing_BlockList"
-    if safe_table not in ["SOAR_Phishing_BlockList", "SOAR_BlockList"]:
+    safe_table = req.table.strip() if req.table else "DDoS_Blocked_IPs"
+    if safe_table not in ["SOAR_Phishing_BlockList", "DDoS_Blocked_IPs", "SOAR_BlockList"]:
         raise HTTPException(status_code=400, detail="Bảng pfctl không hợp lệ")
 
     cmd = f"pfctl -t {safe_table} -T delete {safe_ip}"

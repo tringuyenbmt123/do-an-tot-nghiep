@@ -48,7 +48,7 @@ call venv\Scripts\activate
 python -m pip install --upgrade pip >nul
 pip install -r requirements.txt >nul
 
-echo [4/4] Tao file cau hinh config.json...
+echo [4/4] Tao file cau hinh config.json & dang ky cert mTLS...
 (
 echo {
 echo   "server_url": "%SERVER_URL%",
@@ -56,9 +56,17 @@ echo   "agent_id": "%AGENT_ID%",
 echo   "agent_secret_key": "%SECRET_KEY%",
 echo   "heartbeat_interval_seconds": 5,
 echo   "metric_interval_seconds": 1,
-echo   "fim_enabled": true
+echo   "fim_enabled": true,
+echo   "mtls_enabled": true,
+echo   "ca_cert_path": "certs/ca.crt",
+echo   "client_cert_path": "certs/agent.crt",
+echo   "client_key_path": "certs/agent.key"
 echo }
 ) > config.json
+
+if exist "enroll_certs.py" (
+    venv\Scripts\python.exe enroll_certs.py --config config.json
+)
 
 echo.
 echo ==============================================================================
